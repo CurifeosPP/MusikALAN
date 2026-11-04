@@ -24,7 +24,9 @@ descargas.
 - **Etiquetas completas en todos los formatos, cada una en SU forma estándar
   verificada (desde la v2.7)**: ID3v2.4 + UTF-16 en MP3 (el mismo binario que
   los MP3 comerciales que los reproductores antiguos sí leen), átomos MP4
-  (©nam/©ART/©alb/covr, como iTunes) en AAC/M4A, ID3 dentro del RIFF en WAV,
+  (©nam/©ART/©alb/covr, como iTunes) **y desde la v2.16 el MISMO ID3v2.4 del
+  MP3 dentro de una caja «free» al inicio** en AAC/M4A, ID3 dentro del RIFF
+  en WAV,
   Vorbis + Picture en FLAC, ASF (Title/Author/WM/\*) en WMA y RIFF INFO
   (INAM/IART/IPRD/ICMT) en AVI: título, artista (limpio, sin el sufijo
   " - Topic" de los canales de música de YouTube), álbum (el de la playlist
@@ -36,7 +38,13 @@ descargas.
   etiquetas quedan al PRINCIPIO del archivo** (átomo moov en posición
   *faststart*, como lo escribe iTunes): FFmpeg las deja al final, detrás
   del audio, y los reproductores básicos solo escanean la cabecera, por
-  eso mostraban "unknown" en AAC aunque el MP3 se viera bien
+  eso mostraban "unknown" en AAC aunque el MP3 se viera bien. Y desde la
+  **v2.16 el AAC/M4A lleva DENTRO el mismo tag ID3v2.4 del MP3** (textos
+  UTF-16 + carátula JPEG) envuelto en una caja MP4 «free» delante del
+  archivo, con los offsets stco/co64 reajustados: el reproductor lee el
+  ID3 como en los MP3 que sí muestra y el archivo sigue siendo 100%
+  reproducible (la caja se valida antes de reemplazar: si algo fallara,
+  el M4A queda etiquetado como siempre)
 - **Anti-bloqueo de YouTube (v2.9)**: ante "Sign in to confirm you're not
   a bot" o HTTP 429 (wifi compartido, VPN o muchas descargas seguidas), la
   app descarga por los clientes de las apps móviles (android/ios/mweb),

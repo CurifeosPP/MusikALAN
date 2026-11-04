@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.15  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.16  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,22 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.16: el AAC (.m4a) guarda los datos EXACTO igual que el MP3.
+El Shenju leía bien el ID3 de los MP3 pero ignoraba las etiquetas
+estándar del M4A (átomos MP4): mostraba «unknown» aunque el archivo
+estuviera perfecto (probado con ilst en la v2.7 y con moov al inicio en
+la v2.8). Ahora el M4A lleva DENTRO el mismo tag ID3v2.4 del MP3
+(título, artista, álbum, año, URL y carátula JPEG) envuelto en una caja
+«free» delante del archivo (free → ftyp → moov → mdat): cualquier
+programa la salta sin efectos, el archivo sigue siendo 100%
+reproducible y los bytes «ID3» quedan en la cabecera, igual que en un
+MP3 (un ID3 crudo al inicio daba «error» en el reproductor, por eso va
+dentro de la caja). Además se conservan los átomos MP4 estándar por si
+otro reproductor sí los lee y el moov sigue al principio (faststart).
+La caja se valida (lector + demux) antes de reemplazar el archivo: si
+algo fallara, el M4A queda etiquetado como siempre y la descarga nunca
+se rompe.
 
 Novedades v2.15: reintentos automáticos y aviso claro de restricción de
 edad. Si una descarga falla, la app lo intenta sola por varias vías (y

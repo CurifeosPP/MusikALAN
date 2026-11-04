@@ -42,6 +42,14 @@ internos cambian entre versiones y fueron la fuente de portadas
 PNG/mal convertidas que hacian que los reproductores baratos
 descartaran tambien artista y album.
 
+Desde la v2.16 los .m4a llevan ADEMAS el MISMO tag ID3v2.4 del MP3
+(artista, album, titulo, ano, URL y caratula JPEG) dentro de una caja
+'free' al inicio del archivo, con las tablas stco/co64 reajustadas:
+el Shenju ignora los atomos MP4 (probado en v2.7/v2.8) pero lee el
+ID3 de los MP3, y una caja 'free' valida delante del ftyp mantiene el
+archivo 100% reproducible (un ID3 crudo antes de ftyp daba "error" en
+el firmware y no se reproducia nada).
+
 Uso:  python descargador.py   (o doble clic en DescargadorMusica.bat)
 Si la URL pertenece a una lista de reproduccion, el programa pregunta
 si bajar solo la cancion pegada o la playlist completa (con una pausa
@@ -63,7 +71,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from urllib.request import urlopen
 
-APP_V = '2.15'
+APP_V = '2.16'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -905,6 +913,215 @@ def _moov_al_principio(p):
     return False
 
 
+# --------------------------------------------------- ID3 dentro del M4A
+# v2.16: el Shenju YP3 muestra bien las etiquetas de los MP3 (ID3v2.4 +
+# UTF-16 con BOM, verificado con el MP3 de referencia de Snaptube), pero
+# ignora los atomos MP4 estandar del .m4a (probado en v2.7 con ilst
+# correctos y en v2.8 con moov al principio: seguia mostrando 'unknown').
+# La solucion que pide el usuario es guardar los datos del M4A EXACTO
+# igual que en el MP3: el mismo tag ID3. Un ID3 crudo antes de 'ftyp' no
+# vale (probado: el firmware exige que el archivo EMPIECE con una caja
+# MP4 valida y daba "error" sin reproducir nada), asi que el tag va
+# DENTRO de una caja 'free' delante del archivo: free(ID3) -> ftyp ->
+# moov -> mdat. La caja 'free' la salta cualquier parser MP4, el archivo
+# sigue siendo 100% legal, y los bytes 'ID3' quedan desde el offset 8,
+# por si el firmware busca el tag escaneando la cabecera como hace con
+# los MP3. Al mover bytes al principio hay que reajustar las tablas
+# stco/co64 (offsets absolutos de los chunks de audio) o el audio deja
+# de encontrarse.
+_CONTENEDORES_MP4 = (b'moov', b'trak', b'mdia', b'minf', b'stbl')
+
+
+def _parchear_offsets_mp4(datos, base, fin, delta):
+    """Suma `delta` a cada offset de las tablas stco/co64 que cuelgan del
+    rango [base, fin) de un MP4/M4A en memoria (bytearray). Devuelve el
+    numero de tablas parcheadas. Solo entra en las cajas contenedor
+    (moov/trak/mdia/minf/stbl): nunca toca el mdat, donde el audio crudo
+    podria 'parecer' una caja por casualidad."""
+    n, pos = 0, base
+    while pos + 8 <= fin:
+        size = int.from_bytes(datos[pos:pos + 4], 'big')
+        tipo = bytes(datos[pos + 4:pos + 8])
+        if size == 1:                       # largesize de 64 bits
+            if pos + 16 > fin:
+                return n
+            size = int.from_bytes(datos[pos + 8:pos + 16], 'big')
+            if size < 16:
+                return n
+        elif size < 8:                      # caja rota o EOF
+            return n
+        if tipo in _CONTENEDORES_MP4:
+            n += _parchear_offsets_mp4(datos, pos + 8,
+                                       min(pos + size, fin), delta)
+        elif tipo == b'stco':
+            count = int.from_bytes(datos[pos + 12:pos + 16], 'big')
+            p2 = pos + 16
+            if count and pos + 16 + count * 4 <= fin:
+                for _ in range(count):
+                    off = int.from_bytes(datos[p2:p2 + 4], 'big') + delta
+                    datos[p2:p2 + 4] = off.to_bytes(4, 'big')
+                    p2 += 4
+                n += 1
+        elif tipo == b'co64':
+            count = int.from_bytes(datos[pos + 12:pos + 16], 'big')
+            p2 = pos + 16
+            if count and pos + 16 + count * 8 <= fin:
+                for _ in range(count):
+                    off = int.from_bytes(datos[p2:p2 + 8], 'big') + delta
+                    datos[p2:p2 + 8] = off.to_bytes(8, 'big')
+                    p2 += 8
+                n += 1
+        pos += size
+    return n
+
+
+def _valida_m4a(ruta):
+    """True si `ruta` sigue siendo un M4A legible despues de tocarlo:
+    mutagen debe abrirlo (ftyp/moov intactos) y FFmpeg demuxear el audio
+    entero con -c copy (prueba que los offsets stco/co64 apuntan bien).
+    Nunca levanta."""
+    try:
+        from mutagen.mp4 import MP4
+        MP4(str(ruta))
+    except Exception:
+        return False
+    if FFMPEG:
+        try:
+            r = subprocess.run(
+                [str(FFMPEG), '-v', 'error', '-i', str(ruta), '-map',
+                 '0:a', '-c', 'copy', '-f', 'null', '-'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=120)
+            if r.returncode != 0:
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def _quitar_free_id3(p):
+    """v2.16: si el .m4a empieza con NUESTRA caja 'free' que envuelve el
+    ID3 (marca: payload arrancando con los bytes 'ID3'), la quita y resta
+    su tamano a las tablas stco/co64. Asi reetiquetar un archivo no
+    acumula cajas. Devuelve True si se quito algo; si cualquier paso
+    falla deja el archivo tal cual (con su ID3 viejo, que sigue siendo
+    valido)."""
+    try:
+        datos = bytearray(p.read_bytes())
+        if len(datos) < 24:
+            return False
+        if bytes(datos[4:8]) != b'free' or bytes(datos[8:11]) != b'ID3':
+            return False
+        tam = int.from_bytes(datos[:4], 'big')
+        if tam < 18 or tam > len(datos) - 8:
+            return False
+        resto = bytearray(datos[tam:])
+        _parchear_offsets_mp4(resto, 0, len(resto), -tam)
+        tmp = p.with_name(p.stem + '.sinid3.m4a')
+        tmp.write_bytes(bytes(resto))
+        if _valida_m4a(tmp):
+            os.replace(tmp, p)
+            return True
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return False
+    except Exception:
+        return False
+
+
+def _id3_bytes_como_mp3(titulo, artista, album, fecha, dur, url, portada):
+    """v2.16: serializa un tag ID3v2.4 IDENTICO al que llevan los MP3
+    (mismos frames TIT2/TPE1/TPE2/TALB/TDRC/TLEN/COMM/APIC, encoding=1
+    UTF-16 con BOM, APIC con mime 'image/jpg', tipo 3 = COVER_FRONT y
+    desc 'attached picture', JPEG real) y devuelve SOLO sus bytes
+    exactos (cabecera de 10 + payload), listos para incrustar en el
+    .m4a. Sin datos suficientes devuelve None."""
+    from mutagen.id3 import (APIC, COMM, ID3, TALB, TDRC, TIT2, TLEN,
+                             TPE1, TPE2)
+    try:
+        tags = ID3()
+        if titulo:
+            tags.setall('TIT2', [TIT2(encoding=1, text=[titulo])])
+        if artista:
+            tags.setall('TPE1', [TPE1(encoding=1, text=[artista])])
+            tags.setall('TPE2', [TPE2(encoding=1, text=[artista])])
+        if album:
+            tags.setall('TALB', [TALB(encoding=1, text=[album])])
+        if fecha:
+            tags.setall('TDRC', [TDRC(encoding=1, text=[fecha])])
+        if dur:
+            try:
+                tags.setall('TLEN', [TLEN(encoding=0, text=[
+                    str(int(float(dur) * 1000))])])
+            except (TypeError, ValueError):
+                pass
+        if url:
+            tags.setall('COMM', [COMM(encoding=1, lang='eng', desc='',
+                                      text=[url])])
+        datos = portada
+        if datos and not _es_jpg(datos):
+            datos = _a_jpg(datos)
+        if datos:
+            tags.setall('APIC', [APIC(encoding=1, mime='image/jpg',
+                                      type=3, desc='attached picture',
+                                      data=datos)])
+        if not list(tags.keys()):
+            return None
+        tmp = Path(tempfile.gettempdir()) / (
+            'musikalan_id3_%d.mp3' % os.getpid())
+        try:
+            tags.save(str(tmp), v1=0, v2_version=4)
+            data = tmp.read_bytes()
+            if data[:3] != b'ID3':
+                return None
+            b = data[6:10]          # tamano syncsafe (7 bits por byte)
+            tam = (((b[0] & 0x7F) << 21) | ((b[1] & 0x7F) << 14)
+                   | ((b[2] & 0x7F) << 7) | (b[3] & 0x7F))
+            if tam <= 0 or 10 + tam > len(data):
+                return None
+            return data[:10 + tam]
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+    except Exception:
+        return None
+
+
+def _anteponer_id3_m4a(p, bloque):
+    """v2.16: antepone al .m4a la caja 'free' con el ID3 dentro,
+    reajustando antes las tablas stco/co64 (+tamano de la caja). El
+    resultado se valida (mutagen + demux de FFmpeg) ANTES de reemplazar
+    el archivo: si algo falla, el .m4a queda como estaba (con sus
+    atomos ilst) y nunca se rompe la descarga. True si se escribio."""
+    if not bloque:
+        return False
+    try:
+        caja = (len(bloque) + 8).to_bytes(4, 'big') + b'free' + bloque
+        datos = bytearray(p.read_bytes())
+        if len(datos) < 32 or bytes(datos[4:8]) != b'ftyp':
+            return False
+        if _parchear_offsets_mp4(datos, 0, len(datos), len(caja)) <= 0:
+            return False
+        tmp = p.with_name(p.stem + '.conid3.m4a')
+        try:
+            tmp.write_bytes(bytes(caja) + bytes(datos))
+            if _valida_m4a(tmp):
+                os.replace(tmp, p)
+                return True
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        return False
+    except Exception:
+        return False
+
+
 # ---------------------------------------------------------------- etiquetas
 def _artista_limpio(info):
     """Nombre del artista legible para reproductores.
@@ -949,6 +1166,13 @@ def aplicar_tags(info, archivo, log=None, caratula=None):
         AL PRINCIPIO del archivo (faststart): ffmpeg lo escribe al
         final y los reproductores baratos solo escanean la cabecera,
         por eso mostraban 'unknown' aunque las etiquetas estuvieran.
+        Y desde la v2.16 TAMBIEN el mismo tag ID3v2.4 que llevan los
+        MP3 (textos UTF-16 con BOM + APIC JPEG) dentro de una caja
+        'free' delante de todo (free -> ftyp -> moov -> mdat), con los
+        offsets stco/co64 reajustados: el Shenju ignora los atomos MP4
+        pero lee el ID3 como en los MP3 que si muestra. La caja se
+        valida (mutagen + demux de FFmpeg) antes de reemplazar; si
+        algo falla el archivo queda solo con los atomos ilst.
       · WAV: ID3 dentro del RIFF (mutagen.wave), igual que el MP3,
         mas APIC con la caratula (nuevo en v2.7).
       · FLAC: Vorbis comments + Picture en JPEG.
@@ -977,6 +1201,10 @@ def aplicar_tags(info, archivo, log=None, caratula=None):
             caratula = _a_jpg(caratula)
         ext = p.suffix.lower()
         if ext == '.m4a':
+            # v2.16: si el archivo ya lleva la caja free(ID3) de una
+            # etiquetada anterior, se quita primero (restaurando offsets)
+            # para no acumular cajas al reetiquetar.
+            _quitar_free_id3(p)
             # v2.8: ANTES de etiquetar, moov (titulo/artista/album/covr)
             # al principio del archivo; mutagen conserva ese orden.
             if _moov_al_principio(p) and log:
@@ -1000,19 +1228,41 @@ def aplicar_tags(info, archivo, log=None, caratula=None):
             #    estandar 'covr' (sin el prefijo (c)); en mutagen
             #    moderno escribir '\xa9covr' lanza TypeError.
             viejas = m.get('covr') or m.get('\xa9covr') or []
+            portada_final = None
             if not viejas:
                 if caratula:
                     m['covr'] = [MP4Cover(caratula, MP4Cover.FORMAT_JPEG)]
+                    portada_final = caratula
             elif all(c.imageformat != MP4Cover.FORMAT_JPEG
                      for c in viejas):
                 nueva = _a_jpg(bytes(viejas[0])) or caratula
                 if nueva:
                     m['covr'] = [MP4Cover(nueva, MP4Cover.FORMAT_JPEG)]
                     m.pop('\xa9covr', None)
+                    portada_final = nueva
             elif m.get('\xa9covr'):
                 m['covr'] = viejas
                 m.pop('\xa9covr', None)
+                portada_final = bytes(viejas[0])
+            else:
+                portada_final = bytes(viejas[0])
             m.save()
+            # -- v2.16: el Shenju ignora los atomos ilst del M4A (probado
+            #    en v2.7 con ilst correctos y en v2.8 con faststart) pero
+            #    lee el ID3 de los MP3. Se guardan los datos EXACTO igual
+            #    que en el MP3: el mismo tag ID3v2.4 (UTF-16 con BOM +
+            #    APIC JPEG) dentro de una caja 'free' delante del archivo
+            #    (free -> ftyp -> moov -> mdat), con los offsets
+            #    stco/co64 reajustados. Un ID3 crudo antes de ftyp daba
+            #    "error" en el firmware; la caja 'free' es 100% legal y
+            #    cualquier parser la salta. Si la validacion falla, el
+            #    archivo queda solo con los atomos ilst: nunca se rompe.
+            dur = info.get('duration')
+            bloque = _id3_bytes_como_mp3(titulo, artista, album, fecha,
+                                         dur, url, portada_final)
+            if bloque and _anteponer_id3_m4a(p, bloque) and log:
+                log('Etiquetas ID3 (las mismas del MP3) añadidas al '
+                    'inicio del M4A', 'gris')
         elif ext == '.mp3':
             # Formato EXACTO del MP3 de referencia (Snaptube, escrito por
             # FFmpeg/Lavf) que el reproductor del usuario SI muestra:
