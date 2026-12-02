@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.18  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.19  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,19 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.19: **el .sh de Linux arreglado y mejorado**.
+  · CORREGIDO: el instalador Linux de la v2.18 llevaba la aplicación embebida
+    duplicada y corrupta (crasheaba con «SyntaxError: unterminated string
+    literal» al arrancar). Este .sh la lleva intacta.
+  · Doble clic: el .sh se detecta sin terminal y se relanza solo en una
+    (gnome-terminal, konsole, xfce4-terminal, mate-terminal, lxterminal,
+    terminator, alacritty, kitty o xterm); si no hay ninguna, avisa con una
+    ventana gráfica (zenity/kdialog). En terminales sin la opción --hold se
+    usa una pausa final portátil para que la ventana no se cierre de golpe.
+  · Codec WMA verificado: comprueba que FFmpeg trae wmav2 (con repositorios
+    de codecs completos como fallback: rpmfusion en Fedora, Packman en
+    openSUSE) y avisa si el formato WMA no va a estar disponible.
 
 Novedades v2.18: **descargas más seguras (calidad garantizada)** y **soporte nativo para Linux**.
   · Selección de calidad estricta: si pides MP3 192 kbps, la app exige esa calidad exacta o superior
