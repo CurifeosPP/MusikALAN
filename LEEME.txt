@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.16  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.18  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,16 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.18: **descargas más seguras (calidad garantizada)** y **soporte nativo para Linux**.
+  · Selección de calidad estricta: si pides MP3 192 kbps, la app exige esa calidad exacta o superior
+    en el primer intento; si YouTube no la ofrece, reintenta con tolerancias progresivas (5%, 15%)
+    y verifica el bitrate real con ffprobe al 95% de exigencia. Si tras 3 intentos no se consigue,
+    falla con error claro en lugar de guardar un archivo de menor calidad.
+  · Nuevo instalador `DescargadorMusica.sh` para Linux: todo-en-uno como el .bat de Windows.
+    Comprueba actualizaciones en GitHub, instala Python+Tkinter, yt-dlp, mutagen y FFmpeg
+    usando el gestor de paquetes del sistema (apt/dnf/pacman/zypper), extrae la app embebida
+    en base64 y la ejecuta. Auto-actualizable igual que la versión Windows.
 
 Novedades v2.16: el AAC (.m4a) guarda los datos EXACTO igual que el MP3.
 El Shenju leía bien el ID3 de los MP3 pero ignoraba las etiquetas

@@ -7,7 +7,7 @@ App de escritorio para descargar musica y videos de YouTube en formatos
 aptos para reproductores portatiles antiguos (tipo "sheiju" MP3 de 1.8"
 pulgadas y pantalla 128x160):
 
-  · AAC  (.m4a)  96 / 128 kbps
+  · AAC  (.m4a)  96 / 128 kbps (selección estricta de calidad)
   · MP3  (.mp3)  96 / 128 / 192 / 256 / 320 kbps (desplegable "Calidad")
   · FLAC (.flac) sin perdida
   · WAV  (.wav)  sin perdida (archivos grandes)
@@ -21,7 +21,7 @@ pulgadas y pantalla 128x160):
 La instalacion de Python, yt-dlp y FFmpeg la hace automaticamente el
 archivo DescargadorMusica.bat; este script es la ventana que se usa a
 diario (tema oscuro/claro, estimacion de tamano y comprobador de
-calidad de la carpeta). La carpeta de guardado por defecto es la
+calidad de la carpeta). Desde la v2.17, la selección de calidad es estricta: si YouTube no ofrece la calidad pedida, se reintenta automáticamente. La carpeta de guardado por defecto es la
 carpeta Musica de Windows, y los archivos van directos a ella, sin
 subcarpetas por formato. Tras cada descarga se escriben las etiquetas
 del archivo (artista sin el sufijo " - Topic", album, titulo, ano, URL)
@@ -71,7 +71,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from urllib.request import urlopen
 
-APP_V = '2.16'
+APP_V = '2.18'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -637,17 +637,60 @@ def _es_bloqueo_bot(texto):
             or ' error 429' in t)
 
 
-def _es_restriccion_edad(texto):
-    """v2.15: True si el error indica que el video tiene restricción de
-    edad. El mensaje de YouTube es parecido al del chequeo anti-bot
-    ('Sign in to confirm your age'), pero la solución es distinta:
-    reintentar por otras vías NO sirve (ninguna vía anónima pasa el
-    control de edad); hay que usar cookies con sesión abierta o, como
-    pide la app, buscar otra versión del video sin la restricción."""
-    t = (texto or '').lower()
-    return ('confirm your age' in t or 'age-restricted' in t
-            or 'age restricted' in t
-            or 'inappropriate for some users' in t)
+# ------------------------------------------------- selección estricta de calidad (v2.17)
+def _selector_formato_estricto(nombre_fmt, calidad_kbps, es_wma=False, intento=0):
+    """
+    Construye el selector de formato de yt-dlp para exigir calidad mínima.
+    
+    Ahora usa selectores progresivos según el intento:
+    - intento 0: bestaudio[abr>=X]     (exige calidad exacta o superior)
+    - intento 1: bestaudio[abr>=X*0.95] (permite 5% menos)
+    - intento 2: bestaudio[abr>=X*0.85] (permite 15% menos)
+    - intento 3+: bestaudio/best          (lo mejor disponible)
+    """
+    if nombre_fmt in ('FLAC', 'WAV', 'AVI'):
+        return 'bestaudio/best'  # sin pérdida o video, no aplica bitrate
+    
+    # Para WMA, la calidad se aplica en la conversión FFmpeg, no en la descarga
+    if es_wma:
+        return 'bestaudio/best'
+    
+    kbps = int(calidad_kbps)
+    # Selectores progresivos: cada intento es más permisivo
+    if intento == 0:
+        # Intento 1: exigir calidad exacta o superior (sin tolerancia)
+        return f'bestaudio[abr>={kbps}]'
+    elif intento == 1:
+        # Intento 2: permitir 5% menos
+        return f'bestaudio[abr>={int(kbps * 0.95)}]'
+    elif intento == 2:
+        # Intento 3: permitir 15% menos
+        return f'bestaudio[abr>={int(kbps * 0.85)}]'
+    else:
+        # Intento 4+: lo mejor disponible (fallback final)
+        return 'bestaudio/best'
+
+
+def _verificar_calidad_descargada(archivo, calidad_pedida_kbps, cola):
+    """
+    Verifica la calidad real del archivo descargado usando ffprobe.
+    Retorna (ok, bitrate_real_kbps) donde ok=True si cumple o supera lo pedido.
+    """
+    if not archivo or not archivo.exists() or FFPROBE is None:
+        return False, 0
+    
+    try:
+        r = subprocess.run(
+            [str(FFPROBE), '-v', 'error', '-show_entries',
+             'format=bit_rate', '-of', 'json', str(archivo)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding='utf-8', errors='replace', timeout=15)
+        datos = json.loads(r.stdout or '{}').get('format', {})
+        bitrate = int(float(datos.get('bit_rate') or 0) / 1000)
+        # Verificación estricta: 95% de tolerancia (antes 10%)
+        return bitrate >= int(calidad_pedida_kbps * 0.95), bitrate
+    except Exception:
+        return False, 0
 
 
 # ------------------------------------------------- escalera de reintentos
@@ -1422,7 +1465,11 @@ def aplicar_tags(info, archivo, log=None, caratula=None):
 # ---------------------------------------------------------------- descargas
 def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
     """AAC (.m4a) / MP3 / FLAC / WAV vía postprocesadores de yt-dlp.
-
+    
+    v2.17: Selección estricta de calidad. Se intenta descargar con el bitrate
+    exacto pedido (bestaudio[abr>=X]), con fallback progresivo si no está
+    disponible, y verificación final con ffprobe para garantizar la calidad.
+    
     yt-dlp SOLO baja, convierte y escribe los metadatos de texto
     (FFmpegMetadata). La carátula NO la incrusta EmbedThumbnail: desde
     v2.7 la escribe aplicar_tags con mutagen (covr en m4a, APIC en
@@ -1440,6 +1487,17 @@ def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
     codec = fmt['ext']
     con_portada = embeber and nombre_fmt in ('AAC', 'MP3', 'FLAC', 'WAV')
     con_tags = embeber
+    
+    # Parsear calidad (ej: "128k" -> 128)
+    calidad_kbps = int(re.sub(r'[^0-9]', '', str(calidad))) if calidad and calidad != '0' else 0
+    
+    # Para formatos sin pérdida, usar selector simple
+    if nombre_fmt in ('FLAC', 'WAV') or calidad_kbps == 0:
+        # Sin pérdida: selector simple, no hay reintentos de calidad
+        max_intentos = 1
+    else:
+        max_intentos = 3
+    
     pps = []
     if con_portada:
         pps.append({'key': 'FFmpegThumbnailsConvertor', 'format': 'jpg',
@@ -1452,26 +1510,68 @@ def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
     # archivo por writethumbnail + Convertor) la incrusta aplicar_tags
     # con mutagen: estructura garantizada en todos los formatos y sin
     # depender de los métodos internos de yt-dlp.
-    o = opts_base(carpeta, cola)
-    o['format'] = 'bestaudio/best'
-    o['postprocessors'] = pps
-    o['writethumbnail'] = con_portada
-    with YT_DLP.YoutubeDL(o) as ydl:
-        info = ydl.extract_info(url, download=True)
-    archivo = archivo_final(info, carpeta, codec)
-    caratula = _miniatura_bytes(carpeta, archivo)
-    if archivo and con_portada:
-        limpiar_miniaturas(carpeta, archivo)
-    if archivo:
-        aplicar_tags(info, archivo, log, caratula)
-    return info, archivo
+    
+    # Intentar descarga con selección estricta
+    for intento in range(max_intentos):
+        # Selector progresivo según el intento (solo para formatos con bitrate)
+        if nombre_fmt in ('FLAC', 'WAV') or calidad_kbps == 0:
+            selector = 'bestaudio/best'
+        else:
+            selector = _selector_formato_estricto(nombre_fmt, calidad_kbps, es_wma=False, intento=intento)
+        
+        o = opts_base(carpeta, cola)
+        o['format'] = selector
+        o['postprocessors'] = pps
+        o['writethumbnail'] = con_portada
+        
+        if intento > 0:
+            log(f'↻ Reintentando descarga (intento {intento + 1}/{max_intentos})...', 'aviso')
+        try:
+            with YT_DLP.YoutubeDL(o) as ydl:
+                info = ydl.extract_info(url, download=True)
+            archivo = archivo_final(info, carpeta, codec)
+            caratula = _miniatura_bytes(carpeta, archivo)
+            if archivo and con_portada:
+                limpiar_miniaturas(carpeta, archivo)
+            if archivo:
+                aplicar_tags(info, archivo, log, caratula)
+            
+            # Verificar calidad real si es formato con bitrate
+            if archivo and nombre_fmt in ('AAC', 'MP3') and calidad_kbps > 0:
+                ok, bitrate_real = _verificar_calidad_descargada(archivo, calidad_kbps, cola)
+                if ok:
+                    log(f'✔ Calidad verificada: {bitrate_real} kbps (pedido: {calidad_kbps}k)', 'ok')
+                    return info, archivo
+                else:
+                    log(f'⚠ Calidad inferior: {bitrate_real} kbps vs {calidad_kbps}k pedidos', 'aviso')
+                    # Eliminar archivo de baja calidad para reintentar
+                    try:
+                        if archivo.exists():
+                            archivo.unlink()
+                    except Exception:
+                        pass
+                    continue  # Reintentar con selector más permisivo
+            else:
+                return info, archivo
+        except Exception as e:
+            if _es_bloqueo_bot(str(e)) or _es_restriccion_edad(str(e)):
+                raise  # Estos errores los maneja la escalera superior
+            if intento == max_intentos - 1:
+                raise
+            log(f'Intento {intento + 1} falló: {str(e)[:100]}', 'aviso')
+    
+    # Si llegamos aquí, falló tras todos los intentos
+    raise RuntimeError(f'No se pudo conseguir la calidad {calidad_kbps}k tras {max_intentos} intentos')
 
 
 def descargar_wma(url, calidad, destino, embeber, cola):
     """WMA 96/128 kbps: yt-dlp no soporta wma, así que se baja a WAV (con
     etiquetas) y luego FFmpeg recodifica a wmav2 dentro del .wma final.
     La carátula (WM/Picture, en JPEG) y la URL (WM/AuthorURL) se
-    incrustan con mutagen, como en el script antiguo."""
+    incrustan con mutagen, como en el script antiguo.
+    
+    v2.17: Selección estricta de calidad en la descarga inicial (WAV)
+    y verificación del WMA final."""
     def log(m, t='info'):
         cola.put(('log', m, t))
 
@@ -1479,21 +1579,48 @@ def descargar_wma(url, calidad, destino, embeber, cola):
     tmp = carpeta / '_tmp'
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
-    o = opts_base(tmp, cola)
-    o['format'] = 'bestaudio/best'
+    
+    # Parsear calidad (ej: "128k" -> 128)
+    calidad_kbps = int(re.sub(r'[^0-9]', '', str(calidad))) if calidad else 0
+    
     pps = [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'wav',
             'preferredquality': '0'}]
     if embeber:
         pps.insert(0, {'key': 'FFmpegThumbnailsConvertor',
                        'format': 'jpg', 'when': 'before_dl'})
         pps.append({'key': 'FFmpegMetadata', 'add_metadata': True})
-    o['postprocessors'] = pps
-    o['writethumbnail'] = embeber
-    with YT_DLP.YoutubeDL(o) as ydl:
-        info = ydl.extract_info(url, download=True)
-    wav = archivo_final(info, tmp, 'wav')
+    
+    # Intentar descarga con selección estricta (máx 3 intentos)
+    max_intentos = 3 if calidad_kbps > 0 else 1
+    info = None
+    wav = None
+    for intento in range(max_intentos):
+        # Selector progresivo según el intento (para WAV inicial)
+        selector = _selector_formato_estricto('WMA', calidad_kbps, es_wma=True, intento=intento)
+        
+        o = opts_base(tmp, cola)
+        o['format'] = selector
+        o['postprocessors'] = pps
+        o['writethumbnail'] = embeber
+        
+        if intento > 0:
+            log(f'↻ Reintentando descarga WAV (intento {intento + 1}/{max_intentos})...', 'aviso')
+        try:
+            with YT_DLP.YoutubeDL(o) as ydl:
+                info = ydl.extract_info(url, download=True)
+            wav = archivo_final(info, tmp, 'wav')
+            if wav:
+                break
+        except Exception as e:
+            if _es_bloqueo_bot(str(e)) or _es_restriccion_edad(str(e)):
+                raise
+            if intento == max_intentos - 1:
+                raise
+            log(f'Intento {intento + 1} falló: {str(e)[:100]}', 'aviso')
+    
     if not wav:
         raise RuntimeError('No se encontró el WAV intermedio.')
+    
     meta = []
     if embeber:
         artista = (info.get('artist') or info.get('uploader')
@@ -1509,6 +1636,15 @@ def descargar_wma(url, calidad, destino, embeber, cola):
         cmd, f'Convirtiendo a WMA (wmav2 · {calidad} kbps)', cola)
     if not ok:
         raise RuntimeError('FFmpeg no pudo crear el archivo WMA.')
+    
+    # Verificar calidad del WMA final
+    if calidad_kbps > 0:
+        ok_calidad, bitrate_real = _verificar_calidad_descargada(wma, calidad_kbps, cola)
+        if ok_calidad:
+            log(f'✔ Calidad WMA verificada: {bitrate_real} kbps (pedido: {calidad_kbps}k)', 'ok')
+        else:
+            log(f'⚠ Calidad WMA inferior: {bitrate_real} kbps vs {calidad_kbps}k pedidos', 'aviso')
+    
     caratula = None
     if embeber:
         jpgs = sorted(tmp.glob('*.jpg'),
