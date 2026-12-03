@@ -4,33 +4,28 @@
 # ================================================================
 # Si se ejecuta con doble clic (sin terminal), se relanza en una terminal.
 # Detecta terminales comunes: gnome-terminal, konsole, xfce4-terminal,
-# mate-terminal, lxterminal, terminator, alacritty, kitty, xterm.
+# mate-terminal, lxterminal, terminator, alacritty, kitty, xterm,
+# x-terminal-emulator y tilix. En la primera instalacion crea ademas un
+# ICONO «MusikALAN» en el escritorio y en el menu de aplicaciones: desde
+# entonces el programa se abre con doble clic en cualquier entorno,
+# igual que el .bat en Windows.
 if [[ -t 0 && -t 1 && -t 2 ]]; then
     : # Ya estamos en terminal, continuar normal
 else
+    # Envoltorio: corre el script y deja la ventana abierta con una pausa
+    # final (portable: no depende de opciones --hold que no todos los
+    # emuladores soportan)
+    WRAP='bash "$0" "$@"; rc=$?; echo; read -r -p "[MusikALAN] Pulsa Enter para cerrar esta ventana..." _ </dev/tty 2>/dev/null || true; exit $rc'
     # Buscar terminal disponible
-    for term in gnome-terminal konsole xfce4-terminal mate-terminal lxterminal terminator alacritty kitty xterm; do
+    for term in gnome-terminal konsole xfce4-terminal mate-terminal lxterminal terminator alacritty kitty xterm x-terminal-emulator tilix; do
         if command -v "$term" &>/dev/null; then
-            # gnome-terminal y similares necesitan -- para pasar args
             if [[ "$term" == "gnome-terminal" ]]; then
-                exec "$term" -- bash "$0" "$@"
-            elif [[ "$term" == "konsole" ]] || [[ "$term" == "xfce4-terminal" ]]; then
-                # konsole y xfce4-terminal sí soportan --hold
-                exec "$term" --hold -e bash "$0" "$@"
-            elif [[ "$term" == "mate-terminal" ]] || [[ "$term" == "lxterminal" ]] || [[ "$term" == "terminator" ]]; then
-                # sin soporte de --hold: relanzar con pausa final para no
-                # cerrar la ventana al terminar (v2.19)
-                exec "$term" -e bash -c 'bash "$0" "$@"; rc=$?; echo; read -r -p "Pulsa Enter para cerrar..." _ < /dev/tty || true; exit $rc' "$0" "$@"
+                exec "$term" -- bash -c "$WRAP" "$0" "$@"
             else
-                # alacritty y kitty soportan --hold
-                exec "$term" --hold -e bash "$0" "$@"
+                exec "$term" -e bash -c "$WRAP" "$0" "$@"
             fi
         fi
     done
-    # Fallback: xterm
-    if command -v xterm &>/dev/null; then
-        exec xterm -hold -e bash "$0" "$@"
-    fi
     # Si no hay terminal, mostrar error gráfico con zenity/kdialog
     if command -v zenity &>/dev/null; then
         zenity --error --title="MusikALAN" --text="No se encontró ninguna terminal. Instala gnome-terminal, konsole, xfce4-terminal, xterm, etc."
@@ -53,11 +48,14 @@ fi
 #   [3] Instala yt-dlp y mutagen con pip si no están
 #   [4] Comprueba FFmpeg; si falta, lo instala
 #   [5] Abre la ventana de descargas (YouTube Downloader)
+#   [6] Crea el icono «MusikALAN» en el escritorio y el menu de
+#       aplicaciones (doble clic como el .bat de Windows)
 # Requisitos: Linux con gestor de paquetes apt/dnf/pacman/zypper
 # Internet solo la primera vez (o al actualizar).
 # Desde la v2.18 el .sh se auto-actualiza solo al arrancar; desde la
-# v2.19 arranca con doble clic (se relanza en una terminal) y verifica
-# el codec WMA (wmav2) de FFmpeg.
+# v2.19 verifica el codec WMA de FFmpeg; desde la v2.20, en la primera
+# instalacion crea un icono «MusikALAN» en el escritorio y en el menu:
+# el programa se abre con doble clic como el .bat en Windows.
 # Parámetros opcionales:
 #    --reinstalar   fuerza a re-extraer descargador.py
 #    --sin-buscar   se salta la comprobación de actualizaciones
@@ -67,7 +65,7 @@ set -euo pipefail
 
 # --- Configuración ---
 REPO="CurifeosPP/MusikALAN"
-V_LOCAL="2.19"
+V_LOCAL="2.20"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 APPDIR="$HOME/.local/share/MusikALAN"
@@ -142,10 +140,10 @@ version_gt() {
     return 1
 }
 
-# --- [1/5] Comprobar actualizaciones ---
+# --- [1/6] Comprobar actualizaciones ---
 comprobar_actualizacion() {
     [[ "${1:-}" == "--sin-buscar" ]] && return 2
-    log_info "[1/5] Buscando actualizaciones..."
+    log_info "[1/6] Buscando actualizaciones..."
     
     local api_url="https://api.github.com/repos/$REPO/releases/latest"
     local version_nueva
@@ -208,9 +206,9 @@ REPLACE_SCRIPT
     exit 0
 }
 
-# --- [2/5] Python ---
+# --- [2/6] Python ---
 instalar_python() {
-    log_info "[2/5] Buscando Python 3.9+ con Tkinter..."
+    log_info "[2/6] Buscando Python 3.9+ con Tkinter..."
     
     # Verificar si ya tenemos Python válido
     if command -v python3 &>/dev/null; then
@@ -251,9 +249,9 @@ instalar_python() {
     fi
 }
 
-# --- [3/5] yt-dlp y mutagen ---
+# --- [3/6] yt-dlp y mutagen ---
 instalar_yt_dlp() {
-    log_info "[3/5] Verificando yt-dlp y mutagen..."
+    log_info "[3/6] Verificando yt-dlp y mutagen..."
     
     if "$PYEXE" -c "import yt_dlp, mutagen" &>/dev/null; then
         log_ok "yt-dlp y mutagen ya están instalados."
@@ -268,9 +266,9 @@ instalar_yt_dlp() {
     log_ok "yt-dlp y mutagen listos."
 }
 
-# --- [4/5] FFmpeg ---
+# --- [4/6] FFmpeg ---
 instalar_ffmpeg() {
-    log_info "[4/5] Buscando FFmpeg..."
+    log_info "[4/6] Buscando FFmpeg..."
     
     if command -v ffmpeg &>/dev/null && command -v ffprobe &>/dev/null; then
         FFMPEG=$(command -v ffmpeg)
@@ -328,9 +326,9 @@ instalar_ffmpeg() {
     fi
 }
 
-# --- [5/5] Preparar aplicación ---
+# --- [5/6] Preparar aplicación ---
 preparar_app() {
-    log_info "[5/5] Preparando la aplicación..."
+    log_info "[5/6] Preparando la aplicación..."
     
     mkdir -p "$APPDIR"
     
@@ -347,6 +345,58 @@ preparar_app() {
         # Siempre sobrescribir para que coincida con el instalador (filosofía v2.11)
         grep '^:::' "$SELF" | sed 's/^::://' | base64 -d > "$SCRIPT_PY" 2>/dev/null
     fi
+}
+
+# --- [6/6] Integración con el escritorio (icono de doble clic, v2.20) ---
+integrar_escritorio() {
+    log_info "[6/6] Creando el icono «MusikALAN» (escritorio y menu)..."
+    
+    # Icono embebido en el propio .sh (lineas que empiezan por ::I:)
+    local icono="$APPDIR/icono.png"
+    grep '^::I:' "$SELF" | sed 's/^::I://' | base64 -d > "$icono" 2>/dev/null || true
+    
+    # Ruta del Escritorio (respeta la localizacion configurada en el sistema)
+    local escritorio=""
+    if command -v xdg-user-dir &>/dev/null; then
+        escritorio=$(xdg-user-dir DESKTOP 2>/dev/null || true)
+    fi
+    [[ -z "$escritorio" ]] && [[ -d "$HOME/Desktop" ]] && escritorio="$HOME/Desktop"
+    
+    # Exec con comillas por si la ruta tiene espacios (escape de " por la
+    # especificacion de la clave Exec)
+    local exec_self="/bin/bash \"${SELF//\"/\\\"}\""
+    local contenido="[Desktop Entry]
+Type=Application
+Name=MusikALAN
+GenericName=Descargador de música de YouTube
+Comment=Descarga música y videos de YouTube (AAC/MP3/FLAC/WAV/WMA/AVI)
+Exec=$exec_self"
+    if [[ -s "$icono" ]]; then
+        contenido+=$'\nIcon='"$icono"
+    fi
+    contenido+=$'\nTerminal=true
+Categories=AudioVideo;Audio;
+StartupNotify=true'
+    
+    local destino_menu="$HOME/.local/share/applications/MusikALAN.desktop"
+    mkdir -p "$HOME/.local/share/applications"
+    printf '%s\n' "$contenido" > "$destino_menu"
+    chmod +x "$destino_menu" 2>/dev/null || true
+    command -v update-desktop-database &>/dev/null && \
+        update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    
+    if [[ -n "$escritorio" ]]; then
+        local destino_desk="$escritorio/MusikALAN.desktop"
+        printf '%s\n' "$contenido" > "$destino_desk"
+        chmod +x "$destino_desk" 2>/dev/null || true
+        # Marcar como confiado para que GNOME/Nautilus no pida confirmacion
+        command -v gio &>/dev/null && gio set "$destino_desk" metadata::trusted true 2>/dev/null || true
+        log_ok "Icono creado en el escritorio ($destino_desk)."
+    fi
+    log_ok "Entrada en el menu de aplicaciones creada ($destino_menu)."
+    log_gri "   Desde ahora, abre MusikALAN con doble clic en su icono,"
+    log_gri "   igual que un .bat en Windows. (El archivo .sh ya no hace falta"
+    log_gri "   tocarlo más: se actualiza solo.)"
 }
 
 # --- Lanzar aplicación ---
@@ -380,7 +430,7 @@ for arg in "$@"; do
     esac
 done
 
-# [1/5] Actualizaciones
+# [1/6] Actualizaciones
 UPD_RESULT=0
 if [[ "$SIN_BUSCAR" != "true" ]]; then
     comprobar_actualizacion || UPD_RESULT=$?
@@ -398,24 +448,47 @@ fi
 [[ -f "$SCRIPT_DIR/descargador.py" && ! -f "$SCRIPT_PY" ]] && mv "$SCRIPT_DIR/descargador.py" "$SCRIPT_PY"
 [[ -f "$SCRIPT_DIR/ajustes.json" && ! -f "$AJUSTES" ]] && mv "$SCRIPT_DIR/ajustes.json" "$AJUSTES"
 
-# [2/5] Python
+# [2/6] Python
 instalar_python
 
-# [3/5] yt-dlp + mutagen
+# [3/6] yt-dlp + mutagen
 instalar_yt_dlp
 
-# [4/5] FFmpeg
+# [4/6] FFmpeg
 instalar_ffmpeg
 
-# [5/5] Preparar app
+# [5/6] Preparar app
 preparar_app "$REINSTALAR"
 
 # Limpiar temporales
 rm -rf "$TMPDIR"
 
+# [6/6] Icono en escritorio y menu (doble clic como el .bat de Windows)
+integrar_escritorio
+
 # Lanzar
 lanzar_app
 
+#
+# --- ICONO del acceso directo (base64; lo usa [6/6] integrar_escritorio) ---
+#
+# NOTA: estas lineas no son codigo bash; quedan despues de lanzar_app
+# (que termina con exec) y nunca se ejecutan. No empiezan por ":::"
+# para no confundir a la extraccion del script Python. No editar.
+#
+::I:iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAACIElEQVR42u3dO3LC
+::I:MBQFUK+EipY9pM4Ssv8FUKdxUoTOnthGn6enc2deSQH3jEAaPFoWERERERGRprnd
+::I:PtaZBwAA5s7j8bXOPAAAAAAAAAAAAAAAAABApHk+vwGYHcDeADA5gFIYAEgA4B0I
+::I:ACQCcAUBAMkAnEUAQEIAZxAAkBTAUQQABN7evQvgCAIAAAAAAAAAACAngP8QAJD0
+::I:jN82EAAAAAAAAAAAGBLA68GFjH/DigSg9lx+AAUAAAAAAAAAAAAAAAAAAAAAAAAA
+::I:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+::I:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+::I:AAB2SgQgOYBaV7UBEBxAqfv69goFICiAksVfvRASgA4Aaha/VTAAgQC0LL/EXb8A
+::I:JC4fgIYASi/dAAwEoFQRACQF0PJrJONJZ2gANQqBAAAAMgCIeGwMgBUAgGi//mvs
+::I:BgAIsgK03gVYATrnfv9ct+bIm9t77dnpWdAye86UVKpwAAYEUHMAmBhA7+9oAAAA
+::I:YNbyAegIIMo2DYCJywfgNzW3d9HLB+APQOmDnRGKB2ADQA0I0Y9qAah01DvKWT0A
+::I:Fz+4kUoGoAKALAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwQV4PLsw6AAAgIiIi
+::I:IiLSMD+h2ED+/mrQ/wAAAABJRU5ErkJggg==
 # ============ SCRIPT PYTHON EMBEBIDO (generado; no editar) ============
 :::IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwojIC0qLSBjb2Rpbmc6IHV0Zi04IC0qLQoi
 :::IiIKTXVzaWtBTEFOIOKAlCBpbnRlcmZheiBncmFmaWNhIChUa2ludGVyKSBwYXJh
@@ -490,7 +563,7 @@ lanzar_app
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMTknCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjAnCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t

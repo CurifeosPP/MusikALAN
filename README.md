@@ -1,6 +1,6 @@
-# MusikALAN v2.19 — Descargador de Música para YouTube
+# MusikALAN v2.20 — Descargador de Música para YouTube
 
-Aplicación de escritorio para Windows que descarga música y videos de YouTube
+Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
 1.8" con pantalla 128x160). Todo-in-uno: un único `DescargadorMusica.bat`
 instala lo que falte **sin permisos de administrador** y abre la ventana de

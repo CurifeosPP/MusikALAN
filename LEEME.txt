@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.19  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.20  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,23 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.20: **el doble clic de verdad, como el .bat de Windows**.
+  · En la primera instalación el .sh crea un icono «MusikALAN» en el
+    ESCRITORIO y en el menú de aplicaciones (con su icono musical). Desde
+    entonces el programa se abre con doble clic en cualquier entorno
+    gráfico, sin terminal de por medio, y el icono se mantiene actualizado
+    aunque el .sh se actualice solo.
+  · Relanzamiento en terminal unificado: el envoltorio con pausa final
+    funciona en TODAS las terminales (se eliminó --hold, que no existe en
+    mate-terminal, lxterminal ni terminator; ahora también se detectan
+    x-terminal-emulator y tilix).
+  · Importante: un .sh descargado de internet NO trae permiso de ejecución
+    y GNOME Files (Nautilus) no ejecuta scripts con doble clic. La primera
+    vez hay que arrancarlo una sola vez: con doble clic + «Ejecutar» en el
+    explorador (Dolphin, Thunar, Caja, Nemo lo preguntan), o en una
+    terminal:  bash DescargadorMusica.sh
+    Después, el icono «MusikALAN» del escritorio hace el resto.
 
 Novedades v2.19: **el .sh de Linux arreglado y mejorado**.
   · CORREGIDO: el instalador Linux de la v2.18 llevaba la aplicación embebida
