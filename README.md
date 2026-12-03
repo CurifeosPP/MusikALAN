@@ -1,4 +1,4 @@
-# MusikALAN v2.22 — Descargador de Música para YouTube
+# MusikALAN v2.23 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -130,7 +130,15 @@ el menú de aplicaciones. A partir de ahí, cualquiera de estas vale:
 - **Doble clic en el icono del escritorio** (como el .bat de Windows), o
 - doble clic en `~/MusikALAN.sh` — ya tiene `+x`, así que el explorador lo
   ejecuta en vez de mostrarlo como texto, o
-- escribe `~/MusikALAN.sh` en cualquier terminal.
+- escribe **`musikalan`** en cualquier terminal y carpeta (nuevo en la
+  v2.23: el instalador crea el comando). En **fish** (la terminal de
+  CachyOS) funciona al instante vía `~/.config/fish/functions/musikalan.fish`
+  (las funciones fish se cargan al usarse, sin tocar el PATH); en bash/zsh
+  usa `~/.local/bin/musikalan` — si tu terminal no lo reconoce, abre otra,
+  o
+- `./MusikALAN.sh` en tu carpeta personal. El `./` es obligatorio: ningún
+  shell busca comandos en la carpeta actual (por eso fish decía
+  «Unknown command: MusikALAN.sh»); `bash ~/MusikALAN.sh` también vale.
 
 El instalador se auto-actualiza solo al arrancar (si hay versión nueva se
 descarga, se valida y se reemplaza él mismo conservando todo). Los datos

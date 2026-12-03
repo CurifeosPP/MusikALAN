@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.22  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.23  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -13,6 +13,26 @@ interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
 
+Novedades v2.23: **el comando «musikalan» para la terminal** y explicación
+del «Unknown command» de fish.
+  · ¿Escribiste «MusikALAN.sh» en fish y salió «Unknown command»? Ningún
+    shell (ni fish ni bash) busca comandos en la carpeta actual: por
+    seguridad solo miran el PATH. Un script de la carpeta actual se
+    ejecuta con ./ delante:  ./MusikALAN.sh  (en tu carpeta personal) o
+    bash ~/MusikALAN.sh (desde donde sea).
+  · A partir de la v2.23 no hace falta nada de eso: el instalador crea el
+    COMANDO de terminal «musikalan», que abre el programa desde cualquier
+    carpeta.
+    - fish (la terminal de CachyOS): función en
+      ~/.config/fish/functions/musikalan.fish. Funciona AL INSTANTE,
+      incluso en la sesión que ya tienes abierta, sin tocar el PATH ni
+      reiniciar nada (fish carga las funciones cuando las usas).
+    - bash/zsh: lanzador en ~/.local/bin/musikalan; si tu terminal no lo
+      reconoce, abre otra terminal.
+  · El comando se recrea en cada arranque: si mueves el .sh de sitio, se
+    re-apunta solo. La auto-actualización no lo rompe (reemplaza el .sh
+    sin cambiarle la ruta).
+
 Novedades v2.22: **instalación en Linux con UN comando**. Copia esto en una
 terminal y MusikALAN se instala y se abre solo:
 
@@ -24,8 +44,8 @@ del navegador) y lo arranca: la primera vez instala lo que falte y crea
 el icono «MusikALAN» en el escritorio y en el menú. Desde entonces vale:
 doble clic en el icono del escritorio, doble clic en ~/MusikALAN.sh (ya
 tiene +x: el explorador lo ejecuta en vez de mostrarlo como texto) o
-escribir ~/MusikALAN.sh en cualquier terminal. El resumen final de la
-instalación ahora muestra dónde vive el instalador (se actualiza solo).
+ejecutar ./MusikALAN.sh en tu carpeta personal. El resumen final de la
+instalación muestra dónde vive el instalador (se actualiza solo).
 
 Novedades v2.21: **el doble clic en LXQt/CachyOS funciona de verdad**.
   · El envoltorio de terminal ahora detecta qterminal, la terminal de

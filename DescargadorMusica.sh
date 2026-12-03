@@ -61,6 +61,9 @@ fi
 #   [5] Abre la ventana de descargas (YouTube Downloader)
 #   [6] Crea el icono «MusikALAN» en el escritorio y el menu de
 #       aplicaciones (doble clic como el .bat de Windows)
+#   [7] Crea el COMANDO de terminal «musikalan» (función de fish y
+#       lanzador en ~/.local/bin): desde entonces se abre escribiendo
+#       musikalan desde cualquier carpeta
 # Requisitos: Linux con gestor de paquetes apt/dnf/pacman/zypper
 # Internet solo la primera vez (o al actualizar).
 # Desde la v2.18 el .sh se auto-actualiza solo al arrancar; desde la
@@ -71,7 +74,11 @@ fi
 # y el relevo a terminal usa siempre la ruta absoluta del script. Desde la
 # v2.22 la forma recomendada de instalar es UN comando de terminal que
 # descarga este .sh a ~/MusikALAN.sh, le da permiso de ejecucion y lo
-# arranca (se explica en el README y en las notas del release).
+# arranca (se explica en el README y en las notas del release). Desde la
+# v2.23 se crea además el comando de terminal «musikalan»: fish no busca
+# comandos en la carpeta actual (por eso «MusikALAN.sh» a secas daba
+# «Unknown command»: un script de la carpeta actual necesita ./ delante),
+# y en fish la función autoload se carga al usarse, sin tocar el PATH.
 # Parámetros opcionales:
 #    --reinstalar   fuerza a re-extraer descargador.py
 #    --sin-buscar   se salta la comprobación de actualizaciones
@@ -81,7 +88,7 @@ set -euo pipefail
 
 # --- Configuración ---
 REPO="CurifeosPP/MusikALAN"
-V_LOCAL="2.22"
+V_LOCAL="2.23"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 APPDIR="$HOME/.local/share/MusikALAN"
@@ -156,10 +163,10 @@ version_gt() {
     return 1
 }
 
-# --- [1/6] Comprobar actualizaciones ---
+# --- [1/7] Comprobar actualizaciones ---
 comprobar_actualizacion() {
     [[ "${1:-}" == "--sin-buscar" ]] && return 2
-    log_info "[1/6] Buscando actualizaciones..."
+    log_info "[1/7] Buscando actualizaciones..."
     
     local api_url="https://api.github.com/repos/$REPO/releases/latest"
     local version_nueva
@@ -222,9 +229,9 @@ REPLACE_SCRIPT
     exit 0
 }
 
-# --- [2/6] Python ---
+# --- [2/7] Python ---
 instalar_python() {
-    log_info "[2/6] Buscando Python 3.9+ con Tkinter..."
+    log_info "[2/7] Buscando Python 3.9+ con Tkinter..."
     
     # Verificar si ya tenemos Python válido
     if command -v python3 &>/dev/null; then
@@ -265,9 +272,9 @@ instalar_python() {
     fi
 }
 
-# --- [3/6] yt-dlp y mutagen ---
+# --- [3/7] yt-dlp y mutagen ---
 instalar_yt_dlp() {
-    log_info "[3/6] Verificando yt-dlp y mutagen..."
+    log_info "[3/7] Verificando yt-dlp y mutagen..."
     
     if "$PYEXE" -c "import yt_dlp, mutagen" &>/dev/null; then
         log_ok "yt-dlp y mutagen ya están instalados."
@@ -282,9 +289,9 @@ instalar_yt_dlp() {
     log_ok "yt-dlp y mutagen listos."
 }
 
-# --- [4/6] FFmpeg ---
+# --- [4/7] FFmpeg ---
 instalar_ffmpeg() {
-    log_info "[4/6] Buscando FFmpeg..."
+    log_info "[4/7] Buscando FFmpeg..."
     
     if command -v ffmpeg &>/dev/null && command -v ffprobe &>/dev/null; then
         FFMPEG=$(command -v ffmpeg)
@@ -342,9 +349,9 @@ instalar_ffmpeg() {
     fi
 }
 
-# --- [5/6] Preparar aplicación ---
+# --- [5/7] Preparar aplicación ---
 preparar_app() {
-    log_info "[5/6] Preparando la aplicación..."
+    log_info "[5/7] Preparando la aplicación..."
     
     mkdir -p "$APPDIR"
     
@@ -363,9 +370,9 @@ preparar_app() {
     fi
 }
 
-# --- [6/6] Integración con el escritorio (icono de doble clic, v2.20) ---
+# --- [6/7] Integración con el escritorio (icono de doble clic, v2.20) ---
 integrar_escritorio() {
-    log_info "[6/6] Creando el icono «MusikALAN» (escritorio y menu)..."
+    log_info "[6/7] Creando el icono «MusikALAN» (escritorio y menu)..."
     
     # Icono embebido en el propio .sh (lineas que empiezan por ::I:)
     local icono="$APPDIR/icono.png"
@@ -415,6 +422,40 @@ StartupNotify=true'
     log_gri "   tocarlo más: se actualiza solo.)"
 }
 
+# --- [7/7] Comando de terminal «musikalan» (v2.23) ---
+# Crea el comando para abrir el programa escribiendo «musikalan» desde
+# cualquier carpeta:
+#   · fish (la terminal por defecto de CachyOS): función autoload en
+#     ~/.config/fish/functions/musikalan.fish. Fish NO busca comandos en
+#     la carpeta actual (por eso «MusikALAN.sh» a secas daba «Unknown
+#     command»: hace falta ./MusikALAN.sh), pero una función fish se
+#     carga al usarse, AL INSTANTE y sin tocar el PATH ni reiniciar nada.
+#   · bash/zsh y otros: lanzador ejecutable en ~/.local/bin/musikalan
+#     (estándar XDG; la mayoría de distribuciones lo meten en el PATH).
+# Se recrea en cada arranque: si el usuario mueve el .sh, el comando se
+# re-apunta solo. La auto-actualización reemplaza $SELF sin cambiar la
+# ruta, así que el comando sigue valiendo tras actualizar.
+instalar_comando() {
+    log_info "[7/7] Creando el comando de terminal «musikalan»..."
+
+    local self_q="${SELF//\"/\\\"}"
+
+    # (a) fish: función autoload (vale ya, incluso en sesiones abiertas)
+    local fish_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/functions"
+    mkdir -p "$fish_dir"
+    printf 'function musikalan --description "MusikALAN: descargador de música de YouTube"\n    bash "%s" $argv\nend\n' "$self_q" > "$fish_dir/musikalan.fish"
+
+    # (b) bash/zsh: lanzador ejecutable en ~/.local/bin
+    local bin_dir="$HOME/.local/bin"
+    mkdir -p "$bin_dir"
+    printf '#!/bin/bash\nexec bash "%s" "$@"\n' "$self_q" > "$bin_dir/musikalan"
+    chmod +x "$bin_dir/musikalan"
+
+    log_ok "Comando «musikalan» creado: abre el programa desde cualquier carpeta."
+    log_gri "   En fish ya funciona (función autoload). En bash/zsh, si no te"
+    log_gri "   lo reconoce, abre otra terminal (~/.local/bin y el PATH)."
+}
+
 # --- Lanzar aplicación ---
 lanzar_app() {
     echo
@@ -423,7 +464,9 @@ lanzar_app() {
     echo "    El programa vive en: $APPDIR"
     echo "    La música se guarda en \$HOME/Música"
     echo "    El instalador vive en: $SELF (vale doble clic o terminal;"
-    echo "    se actualiza solo). Desde ahora, doble clic en su icono."
+    echo "    se actualiza solo). Desde ahora, doble clic en su icono o"
+    echo "    escribe el comando: musikalan (en fish, al instante; en bash"
+    echo "    puede hacer falta abrir otra terminal)."
     echo "    La ventana de descargas se abre a continuación."
     log_gri "--------------------------------------------------------------------"
     echo
@@ -481,14 +524,17 @@ preparar_app "$REINSTALAR"
 # Limpiar temporales
 rm -rf "$TMPDIR"
 
-# [6/6] Icono en escritorio y menu (doble clic como el .bat de Windows)
+# [6/7] Icono en escritorio y menu (doble clic como el .bat de Windows)
 integrar_escritorio
+
+# [7/7] Comando de terminal «musikalan» (desde cualquier carpeta)
+instalar_comando
 
 # Lanzar
 lanzar_app
 
 #
-# --- ICONO del acceso directo (base64; lo usa [6/6] integrar_escritorio) ---
+# --- ICONO del acceso directo (base64; lo usa [6/7] integrar_escritorio) ---
 #
 # NOTA: estas lineas no son codigo bash; quedan despues de lanzar_app
 # (que termina con exec) y nunca se ejecutan. No empiezan por ":::"
@@ -581,7 +627,7 @@ lanzar_app
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjInCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjMnCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t
