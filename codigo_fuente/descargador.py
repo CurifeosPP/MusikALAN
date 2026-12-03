@@ -71,7 +71,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from urllib.request import urlopen
 
-APP_V = '2.24'
+APP_V = '2.25'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -192,6 +192,134 @@ def guardar_ajustes():
 
 
 AJUSTES = cargar_ajustes()
+
+
+# ---------------------------------------- desinstalación (v2.25)
+def _dir_escritorio_linux():
+    """Carpeta del Escritorio real del usuario (respeta XDG)."""
+    if os.name != 'nt':
+        try:
+            r = subprocess.run(['xdg-user-dir', 'DESKTOP'],
+                               stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, text=True,
+                               timeout=5)
+            d = (r.stdout or '').strip()
+            if d and Path(d).is_dir():
+                return Path(d)
+        except Exception:
+            pass
+    return Path.home() / 'Desktop'
+
+
+def _desinstalar_programa():
+    """Borra TODOS los archivos del PROGRAMA (nunca la música descargada).
+    Devuelve la lista de cosas que no se pudieron borrar ya mismo.
+
+    En Windows el python en ejecución vive DENTRO de la carpeta de datos
+    (%APPDATA%\\MusikALAN\\runtime), así que esa carpeta no se puede
+    borrar entera mientras la app corre: se borra lo que se pueda y el
+    resto lo elimina un cmd aparte y oculto (_limpieza_diferida_windows)
+    en cuanto la ventana se cierra."""
+    fallos = []
+
+    def _falla(p, e):
+        fallos.append(f'{p} ({type(e).__name__})')
+
+    if os.name == 'nt':
+        base = os.environ.get('APPDATA')
+        appdir = Path(base) / 'MusikALAN' if base else APP_DIR
+        instalador = str(AJUSTES.get('instalador') or '').strip()
+        if instalador:
+            try:
+                Path(instalador).unlink()
+            except Exception as e:
+                _falla(instalador, e)
+        try:
+            shutil.rmtree(appdir)
+        except Exception:
+            for p in sorted(appdir.rglob('*'), reverse=True):
+                try:
+                    if p.is_file() or p.is_symlink():
+                        p.unlink()
+                    elif p.is_dir():
+                        p.rmdir()
+                except Exception:
+                    pass
+        return fallos
+
+    # ---- Linux: el instalador crea todo con nombres fijos ----
+    home = Path.home()
+    cfg = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config')
+    inst = str(AJUSTES.get('instalador') or '').strip()
+    candidatos = [
+        home / 'MusikALAN.sh',
+        home / '.local' / 'share' / 'applications' / 'MusikALAN.desktop',
+        cfg / 'fish' / 'functions' / 'musikalan.fish',
+        home / '.local' / 'bin' / 'musikalan',
+    ]
+    for d in {str(_dir_escritorio_linux()), str(home / 'Desktop'),
+              str(home / 'Escritorio')}:
+        candidatos.append(Path(d) / 'MusikALAN.desktop')
+    if inst:
+        candidatos.append(Path(inst))
+    vistos = set()
+    for p in candidatos:
+        sp = str(p)
+        if sp in vistos:
+            continue
+        vistos.add(sp)
+        try:
+            if not p.exists() and not p.is_symlink():
+                continue
+            if p.suffix == '.sh' or (inst and sp == inst):
+                # Por seguridad: solo borrar si el archivo es realmente
+                # el instalador de MusikALAN y no otra cosa con ese nombre.
+                cab = p.read_text(encoding='utf-8', errors='replace')[:400]
+                if 'musikalan' not in cab.lower():
+                    continue
+            p.unlink()
+        except Exception as e:
+            _falla(p, e)
+    shutil.rmtree(APP_DIR, ignore_errors=True)
+    if APP_DIR.exists():
+        fallos.append(str(APP_DIR) + ' (no se pudo borrar del todo)')
+    return fallos
+
+
+def _limpieza_diferida_windows():
+    """Comando aparte y OCULTO que borra la carpeta de datos y el .bat
+    cuando la app ya se ha cerrado (su pythonw bloquea los archivos
+    mientras corre). Espera 2 s, borra y reintenta una vez más."""
+    base = os.environ.get('APPDATA')
+    appdir = Path(base) / 'MusikALAN' if base else APP_DIR
+    instalador = str(AJUSTES.get('instalador') or '').strip()
+    orden = ('timeout /t 2 /nobreak >nul & rmdir /s /q "'
+             + str(appdir) + '"'
+             ' & ping -n 2 127.0.0.1 >nul'
+             ' & rmdir /s /q "' + str(appdir) + '"')
+    if instalador:
+        orden += ' & del /f /q "' + instalador + '"'
+    try:
+        # CREATE_NO_WINDOW (0x08000000): sin consola parpadeante
+        subprocess.Popen(orden, shell=True, creationflags=0x08000000)
+    except Exception:
+        pass
+
+
+def _guardar_instalador_desde_entorno():
+    """[v2.25] El instalador (.sh de Linux / .bat de Windows) avisa de su
+    ruta con la variable de entorno MUSIKALAN_INSTALADOR: se guarda en
+    los ajustes para que Opciones pueda reinstalar/reparar y para que la
+    desinstalación sepa dónde está el instalador."""
+    ins_env = os.environ.get('MUSIKALAN_INSTALADOR') or ''
+    if ins_env and Path(ins_env).is_file():
+        try:
+            ins_res = str(Path(ins_env).resolve())
+            if AJUSTES.get('instalador') != ins_res:
+                AJUSTES['instalador'] = ins_res
+                guardar_ajustes()
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------- utils
@@ -1874,6 +2002,11 @@ if TK_OK:
                 font=FUENTE_UI, style='gx.TCombobox')
             self.cmb_tema.set(self._tema_actual)
             self.cmb_tema.pack(side='left', padx=(8, 0), ipady=2)
+            # v2.25: botón Opciones (carpeta, actualizar/reparar,
+            # desinstalar). Igual en Windows y Linux (misma app).
+            self.btn_opciones = self._boton(f0, 'Opciones',
+                                            self._abrir_opciones)
+            self.btn_opciones.pack(side='right', ipady=3)
 
             # --- grupo: URL de YouTube ------------------------------------
             gu = tk.LabelFrame(marco, text='URL de YouTube', font=FUENTE_UI,
@@ -2123,6 +2256,7 @@ if TK_OK:
             self.option_add('*TCombobox*Listbox.selectForeground',
                             t['boton_txt'])
             self._refrescar_placeholder()
+            self._aplicar_tema_opciones()
 
         def _refrescar_placeholder(self):
             t = TEMAS[self._tema_actual]
@@ -2237,6 +2371,307 @@ if TK_OK:
                 pass
             abrir_carpeta(p)
 
+        # ------------------------------------ opciones (v2.25, ambos SO)
+        def _abrir_opciones(self):
+            w = getattr(self, '_win_op', None)
+            if w is not None and w.winfo_exists():
+                w.deiconify()
+                w.lift()
+                w.focus_force()
+                return
+            t = TEMAS[self._tema_actual]
+            w = tk.Toplevel(self)
+            self._win_op = w
+            self._op_wg = {'labels_t': [], 'labels_2': []}
+            w.title('Opciones de MusikALAN')
+            w.configure(bg=t['fondo'])
+            w.resizable(False, False)
+            w.transient(self)
+            marco = tk.Frame(w, bg=t['fondo'])
+            marco.pack(fill='both', expand=True, padx=14, pady=12)
+            self._op_wg['marco'] = marco
+
+            l = tk.Label(marco, text='Opciones', font=FUENTE_BTN_G,
+                         anchor='w')
+            l.pack(anchor='w')
+            self._op_wg['labels_t'].append(l)
+            l = tk.Label(marco, anchor='w', justify='left', wraplength=520,
+                         text=f'MusikALAN v{APP_V}   ·   programa en: '
+                              f'{APP_DIR}')
+            l.pack(anchor='w', pady=(2, 10))
+            self._op_wg['labels_2'].append(l)
+
+            # --- grupo: Descargas --------------------------------------
+            gd = tk.LabelFrame(marco, text='Descargas', font=FUENTE_UI,
+                               relief='solid', bd=1)
+            gd.pack(fill='x', pady=5)
+            self._op_wg['gd'] = gd
+            self._op_lbl_carpeta = tk.Label(gd, anchor='w', justify='left',
+                                            wraplength=520)
+            self._op_lbl_carpeta.grid(row=0, column=0, columnspan=3,
+                                      sticky='ew', padx=8, pady=(8, 2))
+            self._op_wg['labels_t'].append(self._op_lbl_carpeta)
+            fop = tk.Frame(gd, bg=t['fondo'])
+            fop.grid(row=1, column=0, columnspan=3, sticky='ew', padx=8,
+                     pady=(2, 4))
+            self._op_wg['fop'] = fop
+            self._boton(fop, 'Abrir carpeta de música',
+                        self._op_abrir_carpeta).grid(row=0, column=0,
+                                                     sticky='w', ipady=3)
+            self._boton(fop, 'Cambiar carpeta de descargas...',
+                        self._op_cambiar_carpeta).grid(row=0, column=1,
+                                                       sticky='w',
+                                                       padx=(8, 0), ipady=3)
+            self._boton(fop, 'Restablecer carpeta por defecto',
+                        self._op_reset_carpeta).grid(row=1, column=0,
+                                                     columnspan=2,
+                                                     sticky='w', ipady=3,
+                                                     pady=(8, 0))
+            l = tk.Label(gd, anchor='w', justify='left', wraplength=520,
+                         text='La música se guarda directamente en esa '
+                              'carpeta, sin subcarpetas.')
+            l.grid(row=2, column=0, columnspan=3, sticky='w', padx=8,
+                   pady=(2, 8))
+            self._op_wg['labels_2'].append(l)
+
+            # --- grupo: Programa ---------------------------------------
+            gp = tk.LabelFrame(marco, text='Programa', font=FUENTE_UI,
+                               relief='solid', bd=1)
+            gp.pack(fill='x', pady=5)
+            self._op_wg['gp'] = gp
+            self._op_lbl_inst = tk.Label(gp, anchor='w', justify='left',
+                                         wraplength=520)
+            self._op_lbl_inst.grid(row=0, column=0, columnspan=2,
+                                   sticky='ew', padx=8, pady=(8, 2))
+            self._op_wg['labels_2'].append(self._op_lbl_inst)
+            fpr = tk.Frame(gp, bg=t['fondo'])
+            fpr.grid(row=1, column=0, columnspan=2, sticky='w', padx=8,
+                     pady=(2, 4))
+            self._op_wg['fpr'] = fpr
+            self._boton(fpr, 'Actualizar / reparar programa...',
+                        self._opciones_reinstalar).grid(row=0, column=0,
+                                                        sticky='w', ipady=3)
+            l = tk.Label(gp, anchor='w', justify='left', wraplength=520,
+                         text='Abre el instalador en una ventana nueva: '
+                              'busca versiones nuevas, instala lo que '
+                              'falte (yt-dlp, FFmpeg...) y repara los '
+                              'iconos y el comando. Esta ventana se '
+                              'cierra y el programa se abre de nuevo '
+                              'solo.')
+            l.grid(row=2, column=0, columnspan=2, sticky='w', padx=8,
+                   pady=(2, 8))
+            self._op_wg['labels_2'].append(l)
+
+            # --- grupo: Desinstalar (SIEMPRE el último) ----------------
+            gz = tk.LabelFrame(marco, text='Desinstalar', font=FUENTE_UI,
+                               relief='solid', bd=1)
+            gz.pack(fill='x', pady=(5, 0))
+            self._op_wg['gz'] = gz
+            bdes = tk.Button(gz, text='Desinstalar MusikALAN...',
+                             command=self._opciones_desinstalar,
+                             font=FUENTE_BTN, relief='flat', bd=0,
+                             cursor='hand2', bg='#a03030', fg='#ffffff',
+                             activebackground='#c04343',
+                             activeforeground='#ffffff', takefocus=0)
+            bdes.grid(row=0, column=0, sticky='w', padx=8, pady=(8, 2),
+                      ipady=3, ipadx=8)
+            bdes.bind('<Enter>', lambda e, b=bdes: b.configure(bg='#c04343'))
+            bdes.bind('<Leave>', lambda e, b=bdes: b.configure(bg='#a03030'))
+            if os.name == 'nt':
+                txt_b = ('Borra el programa y sus datos (incluidos su '
+                         'Python y su FFmpeg portátiles) y el instalador '
+                         '.bat. Tu música descargada NO se toca.')
+            else:
+                txt_b = ('Borra el programa, el instalador, el icono del '
+                         'escritorio, la entrada del menú, el comando '
+                         '«musikalan» y los ajustes. Tu música descargada '
+                         'NO se toca.')
+            l = tk.Label(gz, anchor='w', justify='left', wraplength=520,
+                         text=txt_b)
+            l.grid(row=1, column=0, columnspan=2, sticky='w', padx=8,
+                   pady=(2, 8))
+            self._op_wg['labels_2'].append(l)
+
+            self._op_refrescar()
+            self._aplicar_tema_opciones()
+
+        def _op_refrescar(self):
+            w = getattr(self, '_win_op', None)
+            if w is None or not w.winfo_exists():
+                return
+            self._op_lbl_carpeta.configure(
+                text='Carpeta de descargas actual:\n'
+                     + str(AJUSTES.get('destino', '')))
+            inst = self._ruta_instalador()
+            self._op_lbl_inst.configure(
+                text='Instalador: ' + (inst if inst else 'no encontrado'))
+
+        def _op_abrir_carpeta(self):
+            self._abrir_destino()
+            self._op_refrescar()
+
+        def _op_cambiar_carpeta(self):
+            self._cambiar_carpeta()
+            self._op_refrescar()
+
+        def _op_reset_carpeta(self):
+            por_defecto = _destino_por_defecto()
+            AJUSTES['destino'] = str(por_defecto)
+            guardar_ajustes()
+            self.ent_carpeta.delete(0, 'end')
+            self.ent_carpeta.insert(0, str(por_defecto))
+            self._log('Carpeta de guardado restablecida: '
+                      + str(por_defecto), 'gris')
+            self._op_refrescar()
+
+        def _aplicar_tema_opciones(self):
+            w = getattr(self, '_win_op', None)
+            if w is None or not w.winfo_exists():
+                return
+            t = TEMAS[self._tema_actual]
+            wg = getattr(self, '_op_wg', {})
+            for k in ('marco', 'gd', 'gp', 'gz', 'fop', 'fpr'):
+                try:
+                    wg[k].configure(bg=t['fondo'])
+                except Exception:
+                    pass
+            for k in ('gd', 'gp', 'gz'):
+                try:
+                    wg[k].configure(bg=t['fondo'], fg=t['texto2'])
+                except Exception:
+                    pass
+            for lbl in wg.get('labels_t', ()):
+                try:
+                    lbl.configure(bg=t['fondo'], fg=t['texto'])
+                except Exception:
+                    pass
+            for lbl in wg.get('labels_2', ()):
+                try:
+                    lbl.configure(bg=t['fondo'], fg=t['texto2'])
+                except Exception:
+                    pass
+
+        def _ruta_instalador(self):
+            p = str(AJUSTES.get('instalador') or '').strip()
+            if p and Path(p).is_file():
+                return p
+            if os.name == 'nt':
+                for d in (Path.home() / 'Downloads',
+                          Path.home() / 'Descargas', Path.home()):
+                    c = d / 'DescargadorMusica.bat'
+                    if c.is_file():
+                        return str(c)
+            else:
+                c = Path.home() / 'MusikALAN.sh'
+                if c.is_file():
+                    return str(c)
+            return None
+
+        def _buscar_terminal(self):
+            for t in ('qterminal', 'konsole', 'gnome-terminal',
+                      'xfce4-terminal', 'mate-terminal', 'lxterminal',
+                      'terminator', 'alacritty', 'kitty', 'tilix', 'xterm',
+                      'x-terminal-emulator'):
+                p = shutil.which(t)
+                if p:
+                    return p
+            return None
+
+        def _opciones_reinstalar(self):
+            inst = self._ruta_instalador()
+            if not inst:
+                messagebox.showerror(
+                    'Actualizar / reparar',
+                    'No encuentro el instalador de MusikALAN.\n\n'
+                    + ('Vuelve a descargar el archivo '
+                       'DescargadorMusica.bat.'
+                       if os.name == 'nt' else
+                       'Vuelve a instalarlo con el comando de un solo '
+                       'paso de la página del proyecto.'))
+                return
+            r = messagebox.askyesno(
+                'Actualizar / reparar',
+                'Se abrirá el instalador en una ventana nueva:\n'
+                + inst + '\n\n'
+                'Comprueba si hay versión nueva, instala lo que falte y '
+                'repara el programa. Al terminar, MusikALAN se abre de '
+                'nuevo y esta ventana se cierra.\n\n¿Continuar?')
+            if not r:
+                return
+            try:
+                if os.name == 'nt':
+                    subprocess.Popen(['cmd', '/c', 'start', '', inst],
+                                     close_fds=True)
+                else:
+                    term = self._buscar_terminal()
+                    if not term:
+                        messagebox.showerror(
+                            'Actualizar / reparar',
+                            'No se encontró ninguna terminal. Ábrelo '
+                            'desde tu terminal:\n  bash "' + inst + '"')
+                        return
+                    orden = ('bash "$0"; rc=$?; if [ $rc -ne 0 ]; then '
+                             'echo; read -r -p "[MusikALAN] Pulsa Enter '
+                             'para cerrar esta ventana..." _; fi; '
+                             'exit $rc')
+                    if Path(term).name == 'gnome-terminal':
+                        subprocess.Popen([term, '--', 'bash', '-c',
+                                          orden, inst],
+                                         start_new_session=True)
+                    else:
+                        subprocess.Popen([term, '-e', 'bash', '-c',
+                                          orden, inst],
+                                         start_new_session=True)
+            except Exception as e:
+                messagebox.showerror('Actualizar / reparar',
+                                     'No se pudo abrir el instalador: '
+                                     + str(e))
+                return
+            self.destroy()
+            os._exit(0)
+
+        def _opciones_desinstalar(self):
+            if os.name == 'nt':
+                base = os.environ.get('APPDATA') or str(
+                    Path.home() / 'AppData' / 'Roaming')
+                detalle = (' · El programa y sus datos: '
+                           + str(Path(base) / 'MusikALAN')
+                           + ' (incluye su Python y su FFmpeg portátiles)')
+            else:
+                detalle = (' · El programa: ' + str(APP_DIR) +
+                           '\n · El instalador: '
+                           + str(self._ruta_instalador()
+                                 or Path.home() / 'MusikALAN.sh') +
+                           '\n · El icono del escritorio y la entrada del '
+                           'menú de aplicaciones'
+                           '\n · El comando «musikalan» (fish y '
+                           '~/.local/bin)'
+                           '\n · Los ajustes guardados')
+            r = messagebox.askyesno(
+                'Desinstalar MusikALAN',
+                '¿Seguro que quieres DESINSTALAR MusikALAN?\n\n'
+                'Se eliminará:\n' + detalle + '\n\n'
+                'Tu música descargada NO se toca. Esta ventana se cerrará '
+                'al terminar; para volver a usar el programa, instálalo '
+                'de nuevo como la primera vez.\n\n¿Continuar?')
+            if not r:
+                return
+            fallos = _desinstalar_programa()
+            if fallos and os.name != 'nt':
+                messagebox.showwarning(
+                    'Desinstalado (con avisos)',
+                    'MusikALAN se ha desinstalado, pero no se pudieron '
+                    'borrar estos archivos (bórralos a mano si quieres):\n\n'
+                    + '\n'.join(' · ' + f for f in fallos[:8]))
+            else:
+                messagebox.showinfo(
+                    'Desinstalado',
+                    'MusikALAN se ha desinstalado.\n\n¡Hasta pronto!')
+            if os.name == 'nt':
+                _limpieza_diferida_windows()
+            self.destroy()
+            os._exit(0)
+
         def _al_cerrar(self):
             if self._ocupado and not messagebox.askokcancel(
                     'Salir', 'Hay una tarea en curso. '
@@ -2304,7 +2739,7 @@ if TK_OK:
             estado = 'normal' if on else 'disabled'
             for b in (self.btn_descargar, self.btn_comprobar,
                       self.btn_estimar, self.btn_cambiar, self.btn_abrir,
-                      self.btn_pegar, self.btn_x):
+                      self.btn_pegar, self.btn_x, self.btn_opciones):
                 b.configure(state=estado, cursor='hand2' if on else 'arrow')
 
         def _iniciar(self, objetivo, cfg, texto):
@@ -2786,8 +3221,9 @@ if TK_OK:
         # ------------------------------------------------ arranque
         def _arranque(self):
             self._log(f'MusikALAN v{APP_V}', 'titulo')
-            self._log('Ctrl+U: actualizar yt-dlp · Ctrl+L: limpiar registro',
-                      'gris')
+            self._log('Ctrl+U: actualizar yt-dlp · Ctrl+L: limpiar '
+                      'registro · botón Opciones: carpeta, reparar y '
+                      'desinstalar', 'gris')
             threading.Thread(target=self._hilo_version, daemon=True).start()
 
         def _hilo_version(self):
@@ -2843,6 +3279,9 @@ def main():
         i = args.index('--aviso-listo')
         if i + 1 < len(args):
             archivo_listo = args[i + 1]
+    # [v2.25] Guardar la ruta del instalador que nos ha lanzado (ver
+    # _guardar_instalador_desde_entorno).
+    _guardar_instalador_desde_entorno()
     if not TK_OK:
         print('Esta aplicación necesita Tkinter (interfaz gráfica).')
         print('El Python actual no lo incluye.')

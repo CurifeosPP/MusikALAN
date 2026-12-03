@@ -1,4 +1,4 @@
-# MusikALAN v2.24 — Descargador de Música para YouTube
+# MusikALAN v2.25 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -15,6 +15,16 @@ descargas.
   **WAV** · **WMA 96/128k** · **AVI (sheiju 1.8" 128x160, MJPEG 16 fps +
   PCM 22050 Hz)**
 - Calidad seleccionable por formato en un desplegable
+- **Apartado de Opciones (nuevo en la v2.25, igual en Windows y Linux)**:
+  botón «Opciones» arriba a la derecha, con tres grupos en este orden:
+  abrir/cambiar/restablecer la **carpeta de descargas**;
+  **Actualizar / reparar programa** (abre el instalador en una ventana
+  nueva: busca versiones nuevas, instala lo que falte y repara iconos y
+  comandos; la ventana actual se cierra y el programa se reabre solo) y,
+  lo último del todo, **Desinstalar MusikALAN** (botón rojo con
+  confirmación: borra el programa, sus datos, el instalador, los iconos
+  del escritorio y del menú, el comando «musikalan» y los ajustes —
+  **la música descargada no se toca nunca**)
 - **Playlists**: al pegar una URL con `list=` pregunta si bajar solo la
   canción o la playlist completa, con un descanso de 2 s entre canciones
 - Guarda por defecto en tu carpeta **Música** de Windows, directamente y
@@ -130,10 +140,13 @@ el menú de aplicaciones. A partir de ahí, cualquiera de estas vale:
 - **Doble clic en el icono del escritorio** (como el .bat de Windows), o
 - doble clic en `~/MusikALAN.sh` — ya tiene `+x`, así que el explorador lo
   ejecuta en vez de mostrarlo como texto, o
-- escribe **`musikalan`** en cualquier terminal y carpeta (nuevo en la
-  v2.23: el instalador crea el comando). En **fish** (la terminal de
+- escribe **`musikalan`** en cualquier terminal y carpeta (el instalador
+  crea el comando). En **fish** (la terminal de
   CachyOS) funciona al instante vía `~/.config/fish/functions/musikalan.fish`
-  (las funciones fish se cargan al usarse, sin tocar el PATH); en bash/zsh
+  (las funciones fish se cargan al usarse, sin tocar el PATH), y desde la
+  **v2.25, cuando la ventana del programa se abre, la ventana del
+  terminal SE CIERRA sola** (igual que el doble clic; si hubo error, el
+  prompt se queda con el mensaje). En bash/zsh
   usa `~/.local/bin/musikalan` — si tu terminal no lo reconoce, abre otra,
   o
 - `./MusikALAN.sh` en tu carpeta personal. El `./` es obligatorio: ningún
@@ -142,9 +155,11 @@ el menú de aplicaciones. A partir de ahí, cualquiera de estas vale:
 
 **Como en Windows:** la ventana del programa se abre desacoplada de la
 terminal y esta se cierra sola en cuanto la ventana está dibujada (doble
-clic) o te devuelve el prompt (`musikalan`). Solo se queda abierta si la
-ventana no llega a abrirse (ahí verás el error), y la salida de la GUI
-queda en `~/.local/share/MusikALAN/gui.log`.
+clic, o `musikalan` en fish desde la v2.25) o te devuelve el prompt
+(`musikalan` en bash/zsh, `./MusikALAN.sh`). Si quieres conservar tu
+terminal abierta en fish, ejecuta `bash ~/MusikALAN.sh`. Solo se queda
+abierta si la ventana no llega a abrirse (ahí verás el error), y la
+salida de la GUI queda en `~/.local/share/MusikALAN/gui.log`.
 
 El instalador se auto-actualiza solo al arrancar (si hay versión nueva se
 descarga, se valida y se reemplaza él mismo conservando todo). Los datos

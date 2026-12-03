@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.24  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.25  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,36 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.25: **apartado de OPCIONES** (igual en Windows y Linux) y
+**el terminal de Linux se cierra de verdad al escribir «musikalan»**.
+  · Botón «Opciones» arriba a la derecha de la ventana. Se abre una
+    ventana con tres grupos, DE ARRIBA ABAJO:
+      - Descargas: abrir la carpeta de música, cambiar la carpeta de
+        descargas o restablecer la de por defecto.
+      - Programa: «Actualizar / reparar programa...» abre el instalador
+        (el .sh en Linux, el .bat en Windows) en una ventana nueva: busca
+        versiones nuevas, instala lo que falte (yt-dlp, FFmpeg...) y
+        repara iconos y comandos. Esta ventana se cierra y el programa
+        se vuelve a abrir solo al terminar.
+      - Desinstalar (lo último del todo): «Desinstalar MusikALAN...»
+        (botón rojo) borra el programa, sus datos, el instalador, los
+        iconos del escritorio y del menú, el comando «musikalan» y los
+        ajustes. Pide confirmación antes de borrar nada y TU MÚSICA
+        DESCARGADA NO SE TOCA.
+  · En Linux, al escribir «musikalan» en fish, la VENTANA DEL TERMINAL
+    SE CIERRA en cuanto la del programa está abierta (la v2.24 solo te
+    devolvía el prompt; ahora la función fish termina la sesión sola si
+    todo fue bien; si hubo error, el prompt se queda con el mensaje y
+    puedes leerlo). Es igual de automático que el doble clic en el icono.
+    Si prefieres conservar tu terminal, sigue valiendo
+    «bash ~/MusikALAN.sh». Nota: la primera vez que ejecutes «musikalan»
+    tras actualizar, la función nueva puede tardar en cargarse — abre
+    una terminal nueva si no te lo coge al instante.
+  · En bash/zsh (lanzador ~/.local/bin/musikalan) el prompt vuelve
+    cuando la ventana abre, como antes: desde un shell ajeno no se
+    cierra la ventana de otro, igual que un .bat ejecutado desde cmd.
+  · Windows no cambia su arranque (la consola ya se cerraba sola).
 
 Novedades v2.24: **el terminal se cierra solo, igual que en Windows**.
   · Igual que el .bat (start "" + pythonw.exe): cuando la ventana del
@@ -320,6 +350,9 @@ CÓMO SE USA
         los archivos guardados y marca los que tengan bitrate bajo.
       · Atajos: Ctrl+U actualiza yt-dlp · Ctrl+L limpia el registro.
       · Tema: Oscuro / Claro (arriba a la izquierda).
+      · Botón "Opciones" (arriba a la derecha): carpeta de descargas,
+        actualizar/reparar el programa y DESINSTALAR MusikALAN (lo
+        último del todo; tu música descargada no se toca).
 4. Al terminar: el registro muestra nombre, tamaño y carpeta del
    archivo; los errores aparecen en rojo con consejos. Si la descarga
    salió bien, la URL se limpia sola para pegar la siguiente; si
@@ -425,6 +458,12 @@ MANTENIMIENTO Y PROBLEMAS FRECUENTES
 · Quiero volver a instalar la aplicación desde cero:
       DescargadorMusica.bat --reinstalar
   (borra descargador.py y lo vuelve a extraer del propio .bat).
+· Quiero REPARAR el programa (iconos, comando, dependencias) sin
+  borrar nada: botón "Opciones" → "Actualizar / reparar programa...".
+· Quiero DESINSTALAR el programa: botón "Opciones" → "Desinstalar
+  MusikALAN..." (borra el programa, sus datos, los iconos y este
+  .bat; en Linux además el comando «musikalan». La música descargada
+  NO se borra nunca).
 · Quiero un "reset de fábrica": borra las carpetas "runtime" y
   "ffmpeg" que hay dentro de AppData\Roaming\MusikALAN y vuelve a
   ejecutar el .bat.

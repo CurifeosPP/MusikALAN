@@ -15,6 +15,10 @@ rem    [4] Instala yt-dlp y mutagen con pip si no estan
 rem    [5] Comprueba FFmpeg ; si falta, lo descarga de los espejos
 rem        rapidos de GitHub (GyanD / BtbN) y de gyan.dev de reserva
 rem    [6] Abre la ventana de descargas (YouTube Downloader)
+rem  Desde la v2.25 la ventana tiene boton de OPCIONES (arriba a la
+rem  derecha): carpeta de descargas, actualizar/reparar el programa con
+rem  este mismo .bat y, lo ultimo, DESINSTALAR MusikALAN (borra el
+rem  programa, sus datos y este .bat; la musica descargada no se toca).
 rem  Requisitos: Windows 10 1803 o superior. Internet solo la primera vez.
 rem  Desde la v2.4 todo se instala en %APPDATA%\MusikALAN aunque el .bat
 rem  este en Descargas; una instalacion vieja junto al .bat se mueve sola.
@@ -28,13 +32,17 @@ rem     --sin-buscar   se salta la comprobacion de actualizaciones
 rem  NOTA: este archivo debe ser ASCII puro y CRLF (no tocar a mano).
 rem ================================================================
 setlocal EnableExtensions
-title MusikALAN v2.24
+title MusikALAN v2.25
 rem  Marca de version: la busca este mismo archivo con findstr para
 rem  compararse con la ultima release publicada en GitHub.
 rem  NO cambiar el formato de la linea siguiente.
-rem VERSION-BUSCABLE: 2.24
+rem VERSION-BUSCABLE: 2.25
 cd /d "%~dp0"
 set "SELF=%~f0"
+rem  v2.25: la GUI guarda la ruta de este instalador en ajustes.json
+rem  (via variable de entorno) para poder reinstalar/reparar y para
+rem  saber que borrar al desinstalar el programa.
+set "MUSIKALAN_INSTALADOR=%SELF%"
 set "V_LOCAL=0"
 for /f "tokens=3" %%V in ('findstr /b /c:"rem VERSION-BUSCABLE:" "%~f0"') do set "V_LOCAL=%%V"
 
@@ -94,13 +102,13 @@ echo  %C_TIT%^| ^|\/^| ^| ^|_^| \__ \^| ^|^| ' ^<  / _ \^| ^|__ / _ \^| .` ^|%C_
 echo  %C_TIT%^|_^|  ^|_^|\___/^|___/___^|_^|\_\/_/ \_\____/_/ \_\_^|\_^|%C_FIN%
 echo.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
-echo    %C_TIT%MusikALAN v2.24%C_FIN% - preparando el entorno
+echo    %C_TIT%MusikALAN v2.25%C_FIN% - preparando el entorno
 echo    Instalador portable: no pide permisos de administrador.
 echo    Si falta algo (Python, yt-dlp, FFmpeg) se descarga e instala aqui.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
 echo    Sistema : Windows 10 o superior, %ARCH%
 echo    Datos   : %APPDIR%
-echo    Musica  : las canciones se guardan en tu carpeta de Musica
+echo    Musica  : carpeta ajustable en Opciones (por defecto, tu carpeta de Musica)
 echo.
 
 rem --- [1/6] comprobar si hay una version mas reciente en GitHub ---
@@ -239,11 +247,11 @@ echo.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
 echo   %C_OK%Instalacion completada%C_FIN%%SEG_TXT%
 echo   El programa vive en: %APPDIR%
-echo   La musica se guarda en tu carpeta de Musica.
+echo   La musica se guarda en tu carpeta de Musica (cambiable en Opciones).
 echo   La ventana de descargas se abre a continuacion.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
 echo.
-title MusikALAN v2.24 - YouTube a AAC/MP3/FLAC/WAV/WMA/AVI
+title MusikALAN v2.25 - YouTube a AAC/MP3/FLAC/WAV/WMA/AVI
 if defined GUIEXE goto lanzar_gui
 echo    %C_AVI%Aviso%C_FIN% este equipo no ofrece ventana independiente;
 echo    deja esta consola abierta mientras uses el programa.
