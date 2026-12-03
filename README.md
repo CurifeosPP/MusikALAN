@@ -1,4 +1,4 @@
-# MusikALAN v2.21 — Descargador de Música para YouTube
+# MusikALAN v2.22 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -115,29 +115,36 @@ antigua a la nueva carpeta (sin volver a descargar nada).
 
 ## Uso en Linux
 
-El release incluye todo lo necesario:
+**Un solo comando** — copia y pega en una terminal; descarga el instalador,
+le da permiso de ejecución y abre el programa:
 
-- **`DescargadorMusica.tar.gz` (recomendado)**: extrae, entra en la carpeta
-  `MusikALAN` y haz doble clic. El tar.gz **conserva el permiso de
-  ejecución** al extraer (Ark, File Roller, etc.), así que el explorador
-  ejecuta el script en lugar de mostrarlo como texto. Al extraerlo con
-  `tar` también se conservan los permisos.
-- **`DescargadorMusica.sh` suelto**: un archivo bajado del navegador pierde
-  el permiso de ejecución, así que el doble clic lo abre como texto. La
-  primera vez arráncalo una vez desde una terminal:
-  `bash DescargadorMusica.sh` (o `chmod +x DescargadorMusica.sh` y luego
-  doble clic).
-- **`MusikALAN-Linux.desktop`**: lanzador que ejecuta el .sh con `bash`
-  aunque no tenga permiso de ejecución; déjalo en la misma carpeta que el
-  .sh (o en Descargas). En el tar.gz viene ya con permisos.
+```bash
+curl -fsSL https://github.com/CurifeosPP/MusikALAN/releases/latest/download/DescargadorMusica.sh -o "$HOME/MusikALAN.sh" && chmod +x "$HOME/MusikALAN.sh" && "$HOME/MusikALAN.sh"
+```
 
-Sea por la vía que sea, la primera ejecución instala lo que falte (Python,
-yt-dlp, mutagen, FFmpeg, con apt/dnf/**pacman**/zypper) y crea el icono
-«MusikALAN» en el escritorio y en el menú de aplicaciones: a partir de ahí,
-doble clic como el .bat de Windows. El .sh se auto-actualiza solo. El
-envoltorio de terminal detecta qterminal (LXQt/CachyOS), konsole,
-gnome-terminal, xfce4-terminal, lxterminal, kitty, xterm, etc. Los datos
-viven en `~/.local/share/MusikALAN` y la música en tu carpeta Música.
+El comando deja el instalador en tu carpeta personal como `~/MusikALAN.sh`:
+la primera vez instala lo que falte (Python, yt-dlp, mutagen, FFmpeg, con
+apt/dnf/**pacman**/zypper) y crea el icono «MusikALAN» en el escritorio y en
+el menú de aplicaciones. A partir de ahí, cualquiera de estas vale:
+
+- **Doble clic en el icono del escritorio** (como el .bat de Windows), o
+- doble clic en `~/MusikALAN.sh` — ya tiene `+x`, así que el explorador lo
+  ejecuta en vez de mostrarlo como texto, o
+- escribe `~/MusikALAN.sh` en cualquier terminal.
+
+El instalador se auto-actualiza solo al arrancar (si hay versión nueva se
+descarga, se valida y se reemplaza él mismo conservando todo). Los datos
+viven en `~/.local/share/MusikALAN` y la música en tu carpeta Música. Si
+lo ejecutas sin terminal (doble clic), se relanza solo en una terminal de
+las que detecta: qterminal (LXQt/CachyOS), konsole, gnome-terminal,
+xfce4-terminal, lxterminal, kitty, xterm y más.
+
+**¿Sin terminal?** Descarga `DescargadorMusica.tar.gz`, extrae, entra en la
+carpeta `MusikALAN` y haz doble clic: el tar.gz conserva los permisos de
+ejecución (un `.sh` bajado suelto del navegador los pierde, y por eso el
+explorador lo mostraría como texto). El asset `MusikALAN-Linux.desktop` es
+un lanzador alternativo que ejecuta el .sh con `bash` aunque no tenga el
++x; déjalo en la misma carpeta que el .sh (o en Descargas).
 
 ## Formato AVI para reproductor sheiju 1.8"
 

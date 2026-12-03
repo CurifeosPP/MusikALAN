@@ -68,7 +68,10 @@ fi
 # instalacion crea un icono «MusikALAN» en el escritorio y en el menu:
 # el programa se abre con doble clic como el .bat en Windows. Desde la
 # v2.21 se detecta tambien qterminal (la terminal de LXQt, la de CachyOS)
-# y el relevo a terminal usa siempre la ruta absoluta del script.
+# y el relevo a terminal usa siempre la ruta absoluta del script. Desde la
+# v2.22 la forma recomendada de instalar es UN comando de terminal que
+# descarga este .sh a ~/MusikALAN.sh, le da permiso de ejecucion y lo
+# arranca (se explica en el README y en las notas del release).
 # Parámetros opcionales:
 #    --reinstalar   fuerza a re-extraer descargador.py
 #    --sin-buscar   se salta la comprobación de actualizaciones
@@ -78,7 +81,7 @@ set -euo pipefail
 
 # --- Configuración ---
 REPO="CurifeosPP/MusikALAN"
-V_LOCAL="2.21"
+V_LOCAL="2.22"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 APPDIR="$HOME/.local/share/MusikALAN"
@@ -419,6 +422,8 @@ lanzar_app() {
     log_ok "Instalación completada"
     echo "    El programa vive en: $APPDIR"
     echo "    La música se guarda en \$HOME/Música"
+    echo "    El instalador vive en: $SELF (vale doble clic o terminal;"
+    echo "    se actualiza solo). Desde ahora, doble clic en su icono."
     echo "    La ventana de descargas se abre a continuación."
     log_gri "--------------------------------------------------------------------"
     echo
@@ -576,7 +581,7 @@ lanzar_app
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjEnCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjInCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t
