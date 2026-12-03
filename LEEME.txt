@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.25  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.26  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -9,9 +9,32 @@ QUÉ ES
 Un solo archivo (DescargadorMusica.bat) que lo hace todo: instala lo
 que falte (Python, yt-dlp, mutagen y FFmpeg, en modo portable y SIN
 permisos de administrador) y luego abre la ventana "MusikALAN": una
-interfaz gráfica con tema oscuro, desplegables de
+interfaz gráfica con tres temas (Claro, Oscuro y Alans Touch), BUSCADOR
+de canciones, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.26: **BUSCADOR de canciones integrado** y **tema nuevo
+«Alans Touch»** (estilo de TheSwordLauncher).
+  · Nuevo grupo «Buscar en YouTube» en la ventana: escribe el nombre de
+    la canción (o el artista) y pulsa Buscar — SIN pegar URL ni abrir
+    el navegador. Aparecen hasta 12 resultados en una tabla con título,
+    canal y duración. Selecciona una (o varias con Ctrl+clic) y pulsa
+    «Descargar seleccionadas»: se bajan en cola, una tras otra, con el
+    formato, la calidad y la carpeta de siempre (y con carátula y
+    etiquetas, igual que pegando la URL).
+  · «Poner en la URL» (o doble clic en un resultado) llena el campo de
+    URL con esa canción, por si quieres estimar el tamaño antes.
+  · La búsqueda usa el mismo motor de yt-dlp que las descargas, con el
+    mismo salvavidas de cookies si YouTube pide verificación.
+  · TRES temas en el desplegable «Tema:» (arriba a la izquierda), que se
+    guarda en ajustes.json:
+      - Claro y Oscuro, los de siempre.
+      - «Alans Touch» NUEVO: estilo CRT/PS1 de la web
+        curifeospp.github.io/TheSwordLauncher — fondo negro puro,
+        paneles casi negros, acento rojo, cinta roja superior y
+        tipografía monoespaciada (Consolas o la mejor instalada).
+        El cambio de tema se aplica al instante, sin reiniciar.
 
 Novedades v2.25: **apartado de OPCIONES** (igual en Windows y Linux) y
 **el terminal de Linux se cierra de verdad al escribir «musikalan»**.

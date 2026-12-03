@@ -20,8 +20,9 @@ pulgadas y pantalla 128x160):
 
 La instalacion de Python, yt-dlp y FFmpeg la hace automaticamente el
 archivo DescargadorMusica.bat; este script es la ventana que se usa a
-diario (tema oscuro/claro, estimacion de tamano y comprobador de
-calidad de la carpeta). Desde la v2.17, la selección de calidad es estricta: si YouTube no ofrece la calidad pedida, se reintenta automáticamente. La carpeta de guardado por defecto es la
+diario (temas Claro / Oscuro / Alans Touch, BUSQUEDA de canciones por
+nombre sin pegar URL, descargas multiples en cola, estimacion de
+tamano y comprobador de calidad de la carpeta). Desde la v2.17, la selección de calidad es estricta: si YouTube no ofrece la calidad pedida, se reintenta automáticamente. La carpeta de guardado por defecto es la
 carpeta Musica de Windows, y los archivos van directos a ella, sin
 subcarpetas por formato. Tras cada descarga se escriben las etiquetas
 del archivo (artista sin el sufijo " - Topic", album, titulo, ano, URL)
@@ -54,6 +55,17 @@ Uso:  python descargador.py   (o doble clic en DescargadorMusica.bat)
 Si la URL pertenece a una lista de reproduccion, el programa pregunta
 si bajar solo la cancion pegada o la playlist completa (con una pausa
 de 2 s entre canciones para no saturar a YouTube).
+
+Desde la v2.26 el apartado de descarga estrena BUSQUEDA integrada:
+el grupo «Buscar en YouTube» busca canciones por nombre (via ytsearch
+de yt-dlp, sin abrir el navegador), las muestra en una tabla con canal
+duracion, permite elegir una o varias (Ctrl+clic) y descargarlas en
+cola con la misma calidad/formato/carpetas de siempre. Ademas hay
+TRES temas visuales: Claro, Oscuro y «Alans Touch» (estilo CRT/PS1 de
+TheSwordLauncher: fondo negro puro, paneles #0d0d0d, cinta roja
+#cc3344 y tipografia monoespaciada). El tema se elige en la fila
+superior y se guarda en ajustes.json. La misma app sirve en Windows y
+en Linux.
 """
 
 import json
@@ -71,7 +83,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from urllib.request import urlopen
 
-APP_V = '2.25'
+APP_V = '2.26'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -1925,6 +1937,9 @@ def clase_calidad(ext, kbps):
 
 
 # ---------------------------------------------------------------- temas
+# v2.26: claves nuevas 'panel' (cabeceras de tabla), 'seleccion'
+# (fila elegida del arbol de busqueda), 'cinta' (linea roja superior,
+# solo Alans Touch) y 'mono' (tipografia monoespaciada).
 TEMAS = {
     'Oscuro': dict(
         fondo='#1e1f22', campo='#2a2d31', campo_borde='#3a3e44',
@@ -1932,17 +1947,33 @@ TEMAS = {
         boton='#3a3d42', boton_act='#4a4e55', boton_txt='#e8eaec',
         log='#141518', log_txt='#cfd3d7', acento='#4f9cf9',
         ok='#7ec97f', error='#e57373', aviso='#d8b64a', trough='#26282c',
-        placeholder='#777c82'),
+        placeholder='#777c82', panel='#26282c', seleccion='#3a5f8f',
+        cinta=None, mono=False),
     'Claro': dict(
         fondo='#f2f3f5', campo='#ffffff', campo_borde='#c4c8cd',
         texto='#24272a', texto2='#6a7076',
         boton='#e3e5e8', boton_act='#d2d5da', boton_txt='#24272a',
         log='#ffffff', log_txt='#2b2e31', acento='#1a66d6',
         ok='#1e7e34', error='#c62828', aviso='#9a6700', trough='#dfe1e4',
-        placeholder='#9aa0a6'),
+        placeholder='#9aa0a6', panel='#e3e5e8', seleccion='#bcd2f0',
+        cinta=None, mono=False),
+    # v2.26: paleta CRT/PS1 de TheSwordLauncher
+    # (curifeospp.github.io/TheSwordLauncher): negro puro, paneles casi
+    # negros, acento rojo y tipografia monoespaciada. El rojo de error
+    # se aclara un poco (#e05566) para que se lea bien sobre negro.
+    'Alans Touch': dict(
+        fondo='#000000', campo='#080808', campo_borde='#2a2a2a',
+        texto='#f0f0f0', texto2='#aaaaaa',
+        boton='#1a1a1a', boton_act='#333333', boton_txt='#f0f0f0',
+        log='#0a0a0a', log_txt='#bbbbbb', acento='#cc3344',
+        ok='#7ec97f', error='#e05566', aviso='#d8b64a', trough='#0d0d0d',
+        placeholder='#666666', panel='#0d0d0d', seleccion='#cc3344',
+        cinta='#cc3344', mono=True),
 }
 
 PLACEHOLDER_URL = 'https://www.youtube.com/watch?v=...'
+PLACEHOLDER_BUSQ = ('Escribe el nombre de una canción, artista o '
+                    'video...')
 
 FUENTE_UI = ('Segoe UI', 9)
 FUENTE_BTN = ('Segoe UI', 10)
@@ -1961,14 +1992,18 @@ if TK_OK:
                 pass
             super().__init__()
             self.title('MusikALAN')
-            self.geometry('860x840')
-            self.minsize(700, 660)
+            self.geometry('860x920')
+            self.minsize(700, 790)
             self.cola = queue.Queue()
             self._ocupado = False
             self._en_placeholder = True
             self._tema_actual = AJUSTES.get('tema', 'Oscuro')
             if self._tema_actual not in TEMAS:
                 self._tema_actual = 'Oscuro'
+            # v2.26: resultados de la busqueda y familia monoespaciada
+            # para el tema «Alans Touch»
+            self._resultados_busq = []
+            self._familia_mono_fam = self._familia_mono()
 
             self._estilo = ttk.Style(self)
             try:
@@ -1983,9 +2018,87 @@ if TK_OK:
             self.after(80, self._bombear_cola)
             self.after(150, self._arranque)
 
+        # --------------------------------------------- fuentes (v2.26)
+        def _familia_mono(self):
+            """Familia monoespaciada disponible para el tema Alans Touch.
+            En Windows sera Consolas; en Linux, la mejor instalada."""
+            import tkinter.font as tkfont
+            try:
+                fams = set(tkfont.families(self))
+            except Exception:
+                return 'Courier New'
+            for f in ('Consolas', 'Share Tech Mono', 'JetBrains Mono',
+                      'Cascadia Mono', 'Cascadia Code', 'Menlo',
+                      'DejaVu Sans Mono', 'Liberation Mono',
+                      'Noto Sans Mono', 'Courier New'):
+                if f in fams:
+                    return f
+            return 'Courier New'
+
+        def _fu(self, rol='ui'):
+            """Fuente del tema actual: monoespaciada en Alans Touch (como
+            la web de TheSwordLauncher) y Segoe UI en Claro/Oscuro."""
+            if TEMAS[self._tema_actual].get('mono'):
+                fam = getattr(self, '_familia_mono_fam', 'Consolas')
+                tam = {'ui': 9, 'btn': 10, 'btn_g': 11,
+                       'log': 10}.get(rol, 9)
+                return (fam, tam)
+            return {'ui': FUENTE_UI, 'btn': FUENTE_BTN,
+                    'btn_g': FUENTE_BTN_G, 'log': FUENTE_LOG}.get(rol,
+                                                                  FUENTE_UI)
+
+        def _descendientes(self, w):
+            out = []
+            for c in w.winfo_children():
+                out.append(c)
+                out.extend(self._descendientes(c))
+            return out
+
+        def _registrar_fuentes(self, raiz=None):
+            """Inventario de los widgets que llevan fuente, para poder
+            cambiar la tipografia al cambiar de tema (Alans Touch usa
+            monoespaciada). El rol se deduce del tamaño con el que se
+            crearon (9=ui, 10=btn, 11=btn_g) y del tipo (Text=log). Los
+            combobox ttk van aparte, registrados a mano."""
+            lista = getattr(self, '_reg_f', None)
+            if lista is None:
+                lista = self._reg_f = []
+            for w in self._descendientes(raiz or self):
+                cls = w.winfo_class()
+                if cls in ('TCombobox', 'Treeview', 'Scrollbar',
+                           'Progressbar'):
+                    continue
+                try:
+                    f = w.cget('font')
+                except Exception:
+                    continue
+                tam = None
+                if isinstance(f, (tuple, list)):
+                    try:
+                        tam = int(f[1])
+                    except Exception:
+                        tam = None
+                else:
+                    m = re.match(r'(?:\{[^}]*\}|\S+)(?:\s+\S+)*\s+(-?\d+)$',
+                                 str(f).strip())
+                    if m:
+                        tam = int(m.group(1))
+                if tam is None:
+                    continue
+                if cls == 'Text':
+                    rol = 'log'
+                elif tam >= 11:
+                    rol = 'btn_g'
+                elif tam <= 9:
+                    rol = 'ui'
+                else:
+                    rol = 'btn'
+                lista.append((w, rol))
+
         def _construir(self):
             self._wg = {}         # referencias para el tema
             self._btns = []       # botones planos (para hover/tema)
+            self._reg_f = []      # widgets con fuente (para cambiar tema)
             marco = tk.Frame(self)
             marco.pack(fill='both', expand=True, padx=10, pady=8)
             self._wg['marco'] = marco
@@ -1995,11 +2108,12 @@ if TK_OK:
             f0 = tk.Frame(marco)
             f0.grid(row=0, column=0, sticky='ew', pady=(0, 6))
             self._wg['f0'] = f0
-            self._wg['lbl_tema'] = tk.Label(f0, text='Tema:', font=FUENTE_UI)
+            self._wg['lbl_tema'] = tk.Label(f0, text='Tema:',
+                                            font=self._fu('ui'))
             self._wg['lbl_tema'].pack(side='left')
             self.cmb_tema = ttk.Combobox(
-                f0, values=list(TEMAS), state='readonly', width=9,
-                font=FUENTE_UI, style='gx.TCombobox')
+                f0, values=list(TEMAS), state='readonly', width=13,
+                font=self._fu('ui'), style='gx.TCombobox')
             self.cmb_tema.set(self._tema_actual)
             self.cmb_tema.pack(side='left', padx=(8, 0), ipady=2)
             # v2.25: botón Opciones (carpeta, actualizar/reparar,
@@ -2007,6 +2121,10 @@ if TK_OK:
             self.btn_opciones = self._boton(f0, 'Opciones',
                                             self._abrir_opciones)
             self.btn_opciones.pack(side='right', ipady=3)
+            # v2.26: cinta roja superior, imita el borde del navbar de
+            # TheSwordLauncher; solo se ve en el tema «Alans Touch»
+            self.cinta = tk.Frame(f0, height=2, bd=0, highlightthickness=0)
+            self._wg['cinta'] = self.cinta
 
             # --- grupo: URL de YouTube ------------------------------------
             gu = tk.LabelFrame(marco, text='URL de YouTube', font=FUENTE_UI,
@@ -2026,10 +2144,78 @@ if TK_OK:
             self.btn_x = self._boton(gu, 'X', self._limpiar_url, width=3)
             self.btn_x.grid(row=0, column=2, sticky='e', padx=(0, 8), ipady=3)
 
+            # --- grupo: Buscar en YouTube (v2.26) --------------------------
+            # Busca por nombre con ytsearch de yt-dlp, sin pegar URL ni
+            # abrir el navegador. Resultados en tabla; se eligen una o
+            # varias (Ctrl+clic) y se descargan en cola.
+            gb = tk.LabelFrame(
+                marco,
+                text='Buscar en YouTube (escribe el nombre y pulsa Buscar)',
+                font=self._fu('ui'), relief='solid', bd=1)
+            gb.grid(row=2, column=0, sticky='ew', pady=5)
+            self._wg['gb'] = gb
+            gb.columnconfigure(0, weight=1)
+            fbu = tk.Frame(gb)
+            fbu.grid(row=0, column=0, columnspan=2, sticky='ew', padx=8,
+                     pady=(8, 4))
+            self._wg['fbu'] = fbu
+            fbu.columnconfigure(0, weight=1)
+            self.ent_busq = tk.Entry(fbu, font=self._fu('ui'), relief='flat',
+                                     highlightthickness=1)
+            self.ent_busq.grid(row=0, column=0, sticky='ew', ipady=5)
+            self._en_ph_busq = True
+            self._poner_ph_busq()
+            self.btn_buscar = self._boton(fbu, 'Buscar', self._accion_buscar)
+            self.btn_buscar.grid(row=0, column=1, sticky='e', padx=(6, 0),
+                                 ipady=3)
+            self.btn_busq_x = self._boton(fbu, 'X', self._limpiar_busq,
+                                          width=3)
+            self.btn_busq_x.grid(row=0, column=2, sticky='e', padx=(4, 0),
+                                 ipady=3)
+            fres = tk.Frame(gb)
+            fres.grid(row=1, column=0, columnspan=2, sticky='nsew', padx=8,
+                      pady=(0, 4))
+            self._wg['fres'] = fres
+            fres.columnconfigure(0, weight=1)
+            fres.rowconfigure(0, weight=1)
+            self.trv_busq = ttk.Treeview(
+                fres, columns=('titulo', 'canal', 'duracion'),
+                show='headings', height=5, selectmode='extended',
+                style='Resultados.Treeview')
+            self.trv_busq.heading('titulo', text='Canción / video')
+            self.trv_busq.heading('canal', text='Canal')
+            self.trv_busq.heading('duracion', text='Dur.')
+            self.trv_busq.column('titulo', width=380, anchor='w')
+            self.trv_busq.column('canal', width=150, anchor='w',
+                                 stretch=False)
+            self.trv_busq.column('duracion', width=62, anchor='center',
+                                 stretch=False)
+            self.trv_busq.grid(row=0, column=0, sticky='nsew')
+            sb = ttk.Scrollbar(fres, orient='vertical',
+                               command=self.trv_busq.yview,
+                               style='gx.Vertical.TScrollbar')
+            sb.grid(row=0, column=1, sticky='ns')
+            self.trv_busq.configure(yscrollcommand=sb.set)
+            facc = tk.Frame(gb)
+            facc.grid(row=2, column=0, columnspan=2, sticky='ew', padx=8,
+                      pady=(0, 6))
+            self._wg['facc'] = facc
+            self.btn_desc_sel = self._boton(facc, 'Descargar seleccionadas',
+                                            self._accion_desc_seleccion)
+            self.btn_desc_sel.grid(row=0, column=0, sticky='w', ipady=3)
+            self.btn_usar_res = self._boton(facc, 'Poner en la URL',
+                                            self._accion_usar_resultado)
+            self.btn_usar_res.grid(row=0, column=1, sticky='w',
+                                   padx=(8, 0), ipady=3)
+            self.lbl_busq = tk.Label(
+                facc, text='Ctrl+clic: elegir varias · doble clic: '
+                'verla en la URL', font=self._fu('ui'), anchor='e')
+            self.lbl_busq.grid(row=0, column=2, sticky='e', padx=(8, 0))
+
             # --- grupo: Formato y calidad ---------------------------------
             gf = tk.LabelFrame(marco, text='Formato y calidad', font=FUENTE_UI,
                                relief='solid', bd=1)
-            gf.grid(row=2, column=0, sticky='ew', pady=5)
+            gf.grid(row=3, column=0, sticky='ew', pady=5)
             self._wg['gf'] = gf
             gf.columnconfigure(1, weight=1)
             self._wg['lbl_fmt'] = tk.Label(gf, text='Formato:', font=FUENTE_UI)
@@ -2085,7 +2271,7 @@ if TK_OK:
             # --- grupo: estimación ----------------------------------------
             ge = tk.LabelFrame(marco, text='Estimación', font=FUENTE_UI,
                                relief='solid', bd=1)
-            ge.grid(row=3, column=0, sticky='ew', pady=5)
+            ge.grid(row=4, column=0, sticky='ew', pady=5)
             self._wg['ge'] = ge
             ge.columnconfigure(0, weight=1)
             self.lbl_estimacion = tk.Label(
@@ -2102,26 +2288,26 @@ if TK_OK:
             self.btn_descargar = self._boton(marco, 'Descargar y convertir',
                                              self._accion_descargar,
                                              fuente=FUENTE_BTN_G, alto=2)
-            self.btn_descargar.grid(row=4, column=0, sticky='ew', pady=(7, 4))
+            self.btn_descargar.grid(row=5, column=0, sticky='ew', pady=(7, 4))
             self.btn_comprobar = self._boton(
                 marco, 'Comprobar calidad de la carpeta',
                 self._accion_comprobar, fuente=FUENTE_BTN)
-            self.btn_comprobar.grid(row=5, column=0, sticky='ew', pady=3)
+            self.btn_comprobar.grid(row=6, column=0, sticky='ew', pady=3)
 
             # --- estado + barra de progreso --------------------------------
             self.lbl_estado = tk.Label(marco, text='', font=FUENTE_UI,
                                        anchor='w')
-            self.lbl_estado.grid(row=6, column=0, sticky='ew', pady=(4, 0))
+            self.lbl_estado.grid(row=7, column=0, sticky='ew', pady=(4, 0))
             self.barra = ttk.Progressbar(
                 marco, maximum=100, style='gx.Horizontal.TProgressbar')
-            self.barra.grid(row=7, column=0, sticky='ew', pady=(2, 4))
+            self.barra.grid(row=8, column=0, sticky='ew', pady=(2, 4))
 
             # --- registro (log) --------------------------------------------
-            self.txt_log = ScrolledText(marco, font=FUENTE_LOG, height=12,
+            self.txt_log = ScrolledText(marco, font=FUENTE_LOG, height=10,
                                         relief='flat', bd=0, wrap='word',
                                         state='disabled')
-            self.txt_log.grid(row=8, column=0, sticky='nsew')
-            marco.rowconfigure(8, weight=1)
+            self.txt_log.grid(row=9, column=0, sticky='nsew')
+            marco.rowconfigure(9, weight=1)
             for tag, conf in (
                     ('info', {}),
                     ('gris', {}),
@@ -2143,10 +2329,18 @@ if TK_OK:
                                      + cookies.capitalize())
             else:
                 self.cmb_cookies.set('Automático (recomendado)')
+            # registrar combobox ttk (el inventario de fuentes los salta)
+            self._reg_f += [(w, 'ui') for w in
+                            (self.cmb_tema, self.cmb_formato,
+                             self.cmb_calidad, self.cmb_cookies)]
+            # v2.26: inventario de fuentes de la ventana principal
+            self._registrar_fuentes()
 
         # ------------------------------------------------ helpers widgets
-        def _boton(self, padre, texto, cmd, width=None, fuente=FUENTE_BTN,
+        def _boton(self, padre, texto, cmd, width=None, fuente=None,
                    alto=1):
+            if fuente is None:
+                fuente = self._fu('btn')
             b = tk.Button(padre, text=texto, command=cmd, font=fuente,
                           relief='flat', bd=0, cursor='hand2', height=alto,
                           activeforeground='#ffffff', takefocus=0)
@@ -2196,17 +2390,180 @@ if TK_OK:
             self._poner_placeholder()
             self._refrescar_placeholder()
 
+        # --------------------------------- búsqueda (v2.26)
+        def _poner_ph_busq(self):
+            if not self.ent_busq.get():
+                self._en_ph_busq = True
+                self.ent_busq.insert(0, PLACEHOLDER_BUSQ)
+                self._refrescar_ph_busq()
+
+        def _refrescar_ph_busq(self):
+            t = TEMAS[self._tema_actual]
+            if getattr(self, '_en_ph_busq', False):
+                self.ent_busq.configure(fg=t['placeholder'])
+            else:
+                self.ent_busq.configure(fg=t['texto'])
+
+        def _limpiar_busq(self):
+            self.ent_busq.delete(0, 'end')
+            self._en_ph_busq = False
+            self._refrescar_ph_busq()
+            self.ent_busq.focus_set()
+
+        def _on_busq_in(self, _e=None):
+            if getattr(self, '_en_ph_busq', False):
+                self.ent_busq.delete(0, 'end')
+                self._en_ph_busq = False
+                self._refrescar_ph_busq()
+
+        def _on_busq_out(self, _e=None):
+            if not self.ent_busq.get():
+                self._en_ph_busq = True
+                self._poner_ph_busq()
+
+        def _busqueda_valida(self):
+            if getattr(self, '_en_ph_busq', False):
+                self._log('Escribe antes el nombre de la canción a '
+                          'buscar.', 'aviso')
+                return None
+            q = self.ent_busq.get().strip()
+            if not q:
+                self._log('La búsqueda está vacía.', 'aviso')
+                return None
+            return q
+
+        def _accion_buscar(self):
+            q = self._busqueda_valida()
+            if not q:
+                return
+            self._guardar()
+            if YT_DLP is None:
+                self._log('yt-dlp no está instalado. Ejecuta el '
+                          'instalador para instalarlo.', 'error')
+                return
+            self._iniciar(self._hilo_buscar, {'q': q},
+                          'Buscando en YouTube...')
+
+        def _hilo_buscar(self, cfg):
+            """v2.26: busca en YouTube con ytsearch de yt-dlp (flat: una
+            sola peticion) y publica ('resultados', items, consulta)."""
+            cola = self.cola
+
+            def log(m, t='info'):
+                cola.put(('log', m, t))
+
+            try:
+                log('Buscando «' + str(cfg['q'])[:60] + '» en YouTube...',
+                    'gris')
+                o = {'quiet': True, 'no_warnings': True,
+                     'extract_flat': True, 'socket_timeout': 30,
+                     'logger': REGISTRO, 'skip_download': True}
+                _anti_bot(o)
+                with YT_DLP.YoutubeDL(o) as ydl:
+                    info = ydl.extract_info('ytsearch12:' + str(cfg['q']),
+                                            download=False)
+                items = []
+                for e in (info.get('entries') or []):
+                    u = str(e.get('url') or e.get('webpage_url') or '')
+                    eid = e.get('id')
+                    if u and not u.startswith('http'):
+                        u = ('https://www.youtube.com/watch?v='
+                             + (str(eid) if eid else u))
+                    elif not u and eid:
+                        u = 'https://www.youtube.com/watch?v=' + str(eid)
+                    if not u.startswith('http'):
+                        continue
+                    dur = e.get('duration')
+                    items.append(dict(
+                        url=u,
+                        titulo=str(e.get('title') or '?')[:90],
+                        canal=str(e.get('channel')
+                                  or e.get('uploader') or '')[:38],
+                        dur=(int(dur) if isinstance(dur, (int, float))
+                             and dur else None)))
+                cola.put(('resultados', items[:12], str(cfg['q'])))
+            except Exception as e:
+                log('La búsqueda falló: ' + self._msg_error(e), 'error')
+                if _es_bloqueo_bot(str(e)):
+                    log('YouTube pidió verificación a la búsqueda: en '
+                        '«Si YouTube bloquea:» elige Usar cookies de tu '
+                        'navegador y reintenta.', 'gris')
+                cola.put(('resultados', [], str(cfg['q'])))
+
+        def _mostrar_resultados(self, items, consulta):
+            self._resultados_busq = items
+            self.trv_busq.delete(*self.trv_busq.get_children())
+            for i, it in enumerate(items):
+                dur = fmt_tiem(it['dur']) if it.get('dur') else '—'
+                self.trv_busq.insert('', 'end', iid=str(i),
+                                     values=(it.get('titulo', '?'),
+                                             it.get('canal', ''), dur))
+            if items:
+                self._log(f'{len(items)} resultados para «{consulta}»: '
+                          'selecciona una (o varias con Ctrl+clic) y '
+                          'pulsa «Descargar seleccionadas».', 'ok')
+                self.trv_busq.selection_set('0')
+            else:
+                self._log('Sin resultados. Prueba con otras palabras.',
+                          'aviso')
+
+        def _filas_seleccionadas(self):
+            """URLs de las filas elegidas del arbol de busqueda."""
+            urls = []
+            for iid in self.trv_busq.selection():
+                try:
+                    urls.append(self._resultados_busq[int(iid)]['url'])
+                except (KeyError, IndexError, ValueError):
+                    pass
+            return urls
+
+        def _accion_desc_seleccion(self):
+            urls = self._filas_seleccionadas()
+            if not urls:
+                self._log('Selecciona antes una canción de la lista '
+                          '(Ctrl+clic para varias).', 'aviso')
+                return
+            self._guardar()
+            if YT_DLP is None:
+                self._log('yt-dlp no está instalado. Ejecuta el '
+                          'instalador para instalarlo.', 'error')
+                return
+            n = len(urls)
+            self._iniciar(self._hilo_descargar, {'lote': urls},
+                          f'Descargando {n} canción(es) de la búsqueda...')
+
+        def _accion_usar_resultado(self, _e=None):
+            sel = self.trv_busq.selection()
+            if not sel:
+                self._log('Selecciona una canción de la lista primero.',
+                          'aviso')
+                return
+            try:
+                it = self._resultados_busq[int(sel[0])]
+            except (KeyError, IndexError, ValueError):
+                return
+            self.ent_url.delete(0, 'end')
+            self.ent_url.insert(0, it['url'])
+            self._en_placeholder = False
+            self._refrescar_placeholder()
+            self._log('URL puesta: ' + str(it.get('titulo') or ''), 'gris')
+
+        def _on_doble_click_res(self, _e=None):
+            self._accion_usar_resultado()
+
         # ------------------------------------------------ tema
         def _aplicar_tema(self):
             t = TEMAS[self._tema_actual]
             w = self._wg
             self.configure(bg=t['fondo'])
-            for nombre in ('marco', 'f0', 'gu', 'gf', 'fc', 'ge'):
+            for nombre in ('marco', 'f0', 'gu', 'gf', 'fc', 'ge',
+                           'gb', 'fbu', 'fres', 'facc'):
                 w[nombre].configure(bg=t['fondo'])
-            for lf in (w['gu'], w['gf'], w['ge']):
+            for lf in (w['gu'], w['gf'], w['ge'], w['gb']):
                 lf.configure(bg=t['fondo'], fg=t['texto2'])
             for nombre in ('lbl_tema', 'lbl_fmt', 'lbl_cal', 'lbl_car'):
                 w[nombre].configure(bg=t['fondo'], fg=t['texto'])
+            self.lbl_busq.configure(bg=t['fondo'], fg=t['texto2'])
             self.lbl_estimacion.configure(bg=t['fondo'], fg=t['texto'])
             self.lbl_estado.configure(bg=t['fondo'], fg=t['texto2'])
             self.ent_url.configure(
@@ -2225,6 +2582,21 @@ if TK_OK:
                 b.configure(bg=t['boton'], fg=t['boton_txt'],
                             activebackground=t['boton_act'],
                             activeforeground=t['boton_txt'])
+            # v2.26: cinta roja superior solo en Alans Touch
+            if t.get('cinta'):
+                self.cinta.configure(bg=t['cinta'])
+                self.cinta.pack(side='bottom', fill='x')
+            else:
+                self.cinta.pack_forget()
+            # v2.26: tipografia del tema (mono en Alans Touch)
+            f_map = {'ui': self._fu('ui'), 'btn': self._fu('btn'),
+                     'btn_g': self._fu('btn_g'), 'log': self._fu('log')}
+            for wdg, rol in list(getattr(self, '_reg_f', [])):
+                try:
+                    if wdg.winfo_exists():
+                        wdg.configure(font=f_map[rol])
+                except Exception:
+                    pass
             self.txt_log.configure(bg=t['log'], fg=t['log_txt'],
                                    insertbackground=t['log_txt'])
             self.txt_log.tag_configure('info', foreground=t['log_txt'])
@@ -2249,13 +2621,38 @@ if TK_OK:
                           troughcolor=t['trough'], background=t['acento'],
                           bordercolor=t['fondo'], lightcolor=t['acento'],
                           darkcolor=t['acento'])
+            # v2.26: estilo del arbol de resultados de busqueda
+            est.configure('Resultados.Treeview',
+                          background=t['campo'], fieldbackground=t['campo'],
+                          foreground=t['texto'], rowheight=22,
+                          font=self._fu('ui'))
+            est.configure('Resultados.Treeview.Heading',
+                          background=t.get('panel', t['boton']),
+                          foreground=t['texto'], relief='flat',
+                          font=self._fu('ui'))
+            est.map('Resultados.Treeview',
+                    background=[('selected',
+                                 t.get('seleccion', t['acento']))],
+                    foreground=[('selected', t['boton_txt'])])
+            est.map('Resultados.Treeview.Heading',
+                    background=[('active', t['boton_act'])])
+            # v2.26: scrollbar a juego con el tema
+            est.configure('gx.Vertical.TScrollbar',
+                          troughcolor=t['trough'], background=t['boton'],
+                          bordercolor=t['campo_borde'],
+                          arrowcolor=t['texto'], lightcolor=t['boton'],
+                          darkcolor=t['boton'])
+            est.map('gx.Vertical.TScrollbar',
+                    background=[('active', t['boton_act'])])
             self.option_add('*TCombobox*Listbox.background', t['campo'])
             self.option_add('*TCombobox*Listbox.foreground', t['texto'])
+            self.option_add('*TCombobox*Listbox.font', self._fu('ui'))
             self.option_add('*TCombobox*Listbox.selectBackground',
                             t['boton_act'])
             self.option_add('*TCombobox*Listbox.selectForeground',
                             t['boton_txt'])
             self._refrescar_placeholder()
+            self._refrescar_ph_busq()
             self._aplicar_tema_opciones()
 
         def _refrescar_placeholder(self):
@@ -2274,6 +2671,11 @@ if TK_OK:
             self.ent_url.bind('<FocusIn>', self._on_focus_url_in)
             self.ent_url.bind('<FocusOut>', self._on_focus_url_out)
             self.ent_url.bind('<Return>', lambda e: self._accion_descargar())
+            # v2.26: busqueda
+            self.ent_busq.bind('<FocusIn>', self._on_busq_in)
+            self.ent_busq.bind('<FocusOut>', self._on_busq_out)
+            self.ent_busq.bind('<Return>', lambda e: self._accion_buscar())
+            self.trv_busq.bind('<Double-1>', self._on_doble_click_res)
             self.ent_carpeta.bind('<FocusOut>', self._on_carpeta_escrita)
             self.protocol('WM_DELETE_WINDOW', self._al_cerrar)
             self.bind('<Control-u>', lambda e: self._accion_actualizar())
@@ -2391,23 +2793,25 @@ if TK_OK:
             marco.pack(fill='both', expand=True, padx=14, pady=12)
             self._op_wg['marco'] = marco
 
-            l = tk.Label(marco, text='Opciones', font=FUENTE_BTN_G,
+            l = tk.Label(marco, text='Opciones', font=self._fu('btn_g'),
                          anchor='w')
             l.pack(anchor='w')
             self._op_wg['labels_t'].append(l)
             l = tk.Label(marco, anchor='w', justify='left', wraplength=520,
+                         font=self._fu('ui'),
                          text=f'MusikALAN v{APP_V}   ·   programa en: '
                               f'{APP_DIR}')
             l.pack(anchor='w', pady=(2, 10))
             self._op_wg['labels_2'].append(l)
 
             # --- grupo: Descargas --------------------------------------
-            gd = tk.LabelFrame(marco, text='Descargas', font=FUENTE_UI,
+            gd = tk.LabelFrame(marco, text='Descargas', font=self._fu('ui'),
                                relief='solid', bd=1)
             gd.pack(fill='x', pady=5)
             self._op_wg['gd'] = gd
             self._op_lbl_carpeta = tk.Label(gd, anchor='w', justify='left',
-                                            wraplength=520)
+                                            wraplength=520,
+                                            font=self._fu('ui'))
             self._op_lbl_carpeta.grid(row=0, column=0, columnspan=3,
                                       sticky='ew', padx=8, pady=(8, 2))
             self._op_wg['labels_t'].append(self._op_lbl_carpeta)
@@ -2428,6 +2832,7 @@ if TK_OK:
                                                      sticky='w', ipady=3,
                                                      pady=(8, 0))
             l = tk.Label(gd, anchor='w', justify='left', wraplength=520,
+                         font=self._fu('ui'),
                          text='La música se guarda directamente en esa '
                               'carpeta, sin subcarpetas.')
             l.grid(row=2, column=0, columnspan=3, sticky='w', padx=8,
@@ -2435,12 +2840,13 @@ if TK_OK:
             self._op_wg['labels_2'].append(l)
 
             # --- grupo: Programa ---------------------------------------
-            gp = tk.LabelFrame(marco, text='Programa', font=FUENTE_UI,
+            gp = tk.LabelFrame(marco, text='Programa', font=self._fu('ui'),
                                relief='solid', bd=1)
             gp.pack(fill='x', pady=5)
             self._op_wg['gp'] = gp
             self._op_lbl_inst = tk.Label(gp, anchor='w', justify='left',
-                                         wraplength=520)
+                                         wraplength=520,
+                                         font=self._fu('ui'))
             self._op_lbl_inst.grid(row=0, column=0, columnspan=2,
                                    sticky='ew', padx=8, pady=(8, 2))
             self._op_wg['labels_2'].append(self._op_lbl_inst)
@@ -2452,6 +2858,7 @@ if TK_OK:
                         self._opciones_reinstalar).grid(row=0, column=0,
                                                         sticky='w', ipady=3)
             l = tk.Label(gp, anchor='w', justify='left', wraplength=520,
+                         font=self._fu('ui'),
                          text='Abre el instalador en una ventana nueva: '
                               'busca versiones nuevas, instala lo que '
                               'falte (yt-dlp, FFmpeg...) y repara los '
@@ -2463,13 +2870,13 @@ if TK_OK:
             self._op_wg['labels_2'].append(l)
 
             # --- grupo: Desinstalar (SIEMPRE el último) ----------------
-            gz = tk.LabelFrame(marco, text='Desinstalar', font=FUENTE_UI,
+            gz = tk.LabelFrame(marco, text='Desinstalar', font=self._fu('ui'),
                                relief='solid', bd=1)
             gz.pack(fill='x', pady=(5, 0))
             self._op_wg['gz'] = gz
             bdes = tk.Button(gz, text='Desinstalar MusikALAN...',
                              command=self._opciones_desinstalar,
-                             font=FUENTE_BTN, relief='flat', bd=0,
+                             font=self._fu('btn'), relief='flat', bd=0,
                              cursor='hand2', bg='#a03030', fg='#ffffff',
                              activebackground='#c04343',
                              activeforeground='#ffffff', takefocus=0)
@@ -2487,6 +2894,7 @@ if TK_OK:
                          '«musikalan» y los ajustes. Tu música descargada '
                          'NO se toca.')
             l = tk.Label(gz, anchor='w', justify='left', wraplength=520,
+                         font=self._fu('ui'),
                          text=txt_b)
             l.grid(row=1, column=0, columnspan=2, sticky='w', padx=8,
                    pady=(2, 8))
@@ -2494,6 +2902,9 @@ if TK_OK:
 
             self._op_refrescar()
             self._aplicar_tema_opciones()
+            # v2.26: registrar las fuentes de esta ventana para el cambio
+            # de tema en vivo
+            self._registrar_fuentes(w)
 
         def _op_refrescar(self):
             w = getattr(self, '_win_op', None)
@@ -2715,6 +3126,9 @@ if TK_OK:
                     elif tipo == 'estimacion':
                         self.lbl_estimacion.configure(
                             text=ev[1], fg=TEMAS[self._tema_actual]['acento'])
+                    elif tipo == 'resultados':
+                        # v2.26: llegan los resultados de la busqueda
+                        self._mostrar_resultados(ev[1], ev[2])
                     elif tipo == 'preguntar':
                         # v2.14: el hilo de descarga pide una decision al
                         # usuario (reintentar con calidad mas baja). La
@@ -2739,7 +3153,9 @@ if TK_OK:
             estado = 'normal' if on else 'disabled'
             for b in (self.btn_descargar, self.btn_comprobar,
                       self.btn_estimar, self.btn_cambiar, self.btn_abrir,
-                      self.btn_pegar, self.btn_x, self.btn_opciones):
+                      self.btn_pegar, self.btn_x, self.btn_opciones,
+                      self.btn_buscar, self.btn_busq_x,
+                      self.btn_desc_sel, self.btn_usar_res):
                 b.configure(state=estado, cursor='hand2' if on else 'arrow')
 
         def _iniciar(self, objetivo, cfg, texto):
@@ -2898,40 +3314,23 @@ if TK_OK:
             return descargar_audio(url, clave, calidad_arg, destino, embeber,
                                    cola)[1]
 
-        def _descargar_playlist(self, url, clave, calidad_arg, embeber,
-                                destino, cola):
-            """Baja una lista entera, con 2 s de descanso entre canciones
-            para no saturar a YouTube. Devuelve (descargadas, total)."""
+        def _descargar_lote(self, urls, clave, calidad_arg, embeber,
+                            destino, cola, titulos=None, titulo_pl=None):
+            """Baja una lista de URLs una a una, con 2 s de descanso entre
+            canciones para no saturar a YouTube. Sirve a las playlists
+            (v2.15) y a las descargas multiples de la busqueda (v2.26).
+            Devuelve (descargadas, total)."""
             def log(m, t='info'):
                 cola.put(('log', m, t))
 
-            log('Leyendo la lista de reproducción...', 'gris')
-            o = {'quiet': True, 'no_warnings': True,
-                 'extract_flat': 'in_playlist', 'socket_timeout': 30,
-                 'logger': REGISTRO}
-            _anti_bot(o)
-            with YT_DLP.YoutubeDL(o) as ydl:
-                info = ydl.extract_info(url, download=False)
-            entradas = list(info.get('entries') or [])
-            if not entradas:
-                log('No se vio ninguna canción en la lista; se intenta '
-                    'como video suelto.', 'aviso')
-                archivo = self._descargar_una(sin_playlist(url)[0], clave,
-                                              calidad_arg, embeber, destino,
-                                              cola)
-                return (1 if archivo else 0), 1
-            titulo_pl = str(info.get('title') or 'lista')[:70]
-            total = len(entradas)
-            log(f'Playlist «{titulo_pl}» — {total} vídeo(s).', 'titulo')
+            total = len(urls)
+            if titulo_pl:
+                log(f'Playlist «{titulo_pl}» — {total} vídeo(s).', 'titulo')
             okas = 0
             fallos = []
-            for i, e in enumerate(entradas):
-                u = str(e.get('webpage_url') or e.get('url') or '')
-                if u and not u.startswith('http'):
-                    u = 'https://www.youtube.com/watch?v=' + u
-                if not u and e.get('id'):
-                    u = 'https://www.youtube.com/watch?v=' + str(e['id'])
-                tit = str(e.get('title') or u or '?')[:70]
+            for i, u in enumerate(urls):
+                tit = (titulos[i] if titulos and i < len(titulos)
+                       and titulos[i] else u)[:70]
                 if i:
                     time.sleep(2)   # descanso entre canciones
                 log(f'[{i + 1}/{total}] ♪ {tit}', 'titulo')
@@ -2966,7 +3365,7 @@ if TK_OK:
                     okas += 1
                 else:
                     fallos.append(tit)
-            log(f'Playlist terminada: {okas} de {total} descargada(s).',
+            log(f'Lista terminada: {okas} de {total} descargada(s).',
                 'ok' if not fallos else 'aviso')
             if fallos:
                 log('Sin descargar: '
@@ -2974,13 +3373,53 @@ if TK_OK:
                     + ('...' if len(fallos) > 8 else ''), 'gris')
             return okas, total
 
+        def _descargar_playlist(self, url, clave, calidad_arg, embeber,
+                                destino, cola):
+            """Baja una lista entera de YouTube, una cancion tras otra.
+            Devuelve (descargadas, total)."""
+            def log(m, t='info'):
+                cola.put(('log', m, t))
+
+            log('Leyendo la lista de reproducción...', 'gris')
+            o = {'quiet': True, 'no_warnings': True,
+                 'extract_flat': 'in_playlist', 'socket_timeout': 30,
+                 'logger': REGISTRO}
+            _anti_bot(o)
+            with YT_DLP.YoutubeDL(o) as ydl:
+                info = ydl.extract_info(url, download=False)
+            entradas = list(info.get('entries') or [])
+            if not entradas:
+                log('No se vio ninguna canción en la lista; se intenta '
+                    'como video suelto.', 'aviso')
+                archivo = self._descargar_una(sin_playlist(url)[0], clave,
+                                              calidad_arg, embeber, destino,
+                                              cola)
+                return (1 if archivo else 0), 1
+            titulo_pl = str(info.get('title') or 'lista')[:70]
+            urls, titulos = [], []
+            for e in entradas:
+                u = str(e.get('webpage_url') or e.get('url') or '')
+                if u and not u.startswith('http'):
+                    u = 'https://www.youtube.com/watch?v=' + u
+                if not u and e.get('id'):
+                    u = 'https://www.youtube.com/watch?v=' + str(e['id'])
+                if not u.startswith('http'):
+                    continue
+                urls.append(u)
+                titulos.append(str(e.get('title') or u or '?')[:70])
+            return self._descargar_lote(urls, clave, calidad_arg, embeber,
+                                        destino, cola, titulos=titulos,
+                                        titulo_pl=titulo_pl)
+
         def _hilo_descargar(self, cfg):
             cola = self.cola
 
             def log(m, t='info'):
                 cola.put(('log', m, t))
 
-            url = cfg['url']
+            # v2.26: cfg puede traer 'lote' (descargas de la busqueda)
+            # sin 'url' individual
+            url = cfg.get('url', '')
             clave = self._fmt_actual_solo(AJUSTES.get('formato', 'AAC'))
             calidad = AJUSTES.get('calidad', '128k')
             embeber = bool(AJUSTES.get('embeber', True))
@@ -2999,6 +3438,21 @@ if TK_OK:
                 else:
                     calidad_arg = (re.sub(r'[^0-9]', '', str(calidad))
                                    or ('128' if clave == 'AAC' else '320'))
+                if cfg.get('lote'):
+                    # v2.26: descarga multiple desde la busqueda (cola de
+                    # canciones elegidas en el arbol de resultados)
+                    okas, total = self._descargar_lote(
+                        cfg['lote'], clave, calidad_arg, embeber, destino,
+                        cola)
+                    if okas and okas == total:
+                        log(f'Carpeta: {destino}', 'gris')
+                        cola.put(('fin', 'descarga', True, ''))
+                    else:
+                        cola.put(('fin', 'descarga', False,
+                                  f'Se descargaron {okas} de {total} de la '
+                                  'seleccion. Revisa el registro; las '
+                                  'falladas se pueden reintentar.'))
+                    return
                 if cfg.get('playlist'):
                     okas, total = self._descargar_playlist(
                         url, clave, calidad_arg, embeber, destino, cola)
@@ -3221,9 +3675,11 @@ if TK_OK:
         # ------------------------------------------------ arranque
         def _arranque(self):
             self._log(f'MusikALAN v{APP_V}', 'titulo')
-            self._log('Ctrl+U: actualizar yt-dlp · Ctrl+L: limpiar '
-                      'registro · botón Opciones: carpeta, reparar y '
-                      'desinstalar', 'gris')
+            self._log('Novedades v2.26: busca canciones por nombre en el '
+                      'grupo «Buscar en YouTube» (sin pegar URL), elige '
+                      'varias con Ctrl+clic y descárgalas en cola; y el '
+                      'tema nuevo «Alans Touch». Ctrl+U: actualizar '
+                      'yt-dlp · Ctrl+L: limpiar registro', 'gris')
             threading.Thread(target=self._hilo_version, daemon=True).start()
 
         def _hilo_version(self):
