@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MusikALAN
+GenericName=Descargador de música de YouTube
+Comment=Instala y abre MusikALAN con doble clic. Deja este archivo en la MISMA carpeta que DescargadorMusica.sh (o en Descargas).
+Exec=/bin/sh -c "for p in \"$HOME/DescargadorMusica.sh\" \"$HOME/Downloads/DescargadorMusica.sh\" \"$HOME/Descargas/DescargadorMusica.sh\" \"$HOME/Escritorio/DescargadorMusica.sh\" \"$HOME/Desktop/DescargadorMusica.sh\" \"$(dirname \"%k\")/DescargadorMusica.sh\"; do [ -f \"$p\" ] && exec bash \"$p\"; done; zenity --error --title=MusikALAN --text=\"No encontre DescargadorMusica.sh. Deja este lanzador en la MISMA carpeta que DescargadorMusica.sh (o en tu carpeta de Descargas).\" 2>/dev/null || kdialog --error \"No encontre DescargadorMusica.sh: dejalo en la misma carpeta que este lanzador (o en Descargas).\" 2>/dev/null || echo \"No encontre DescargadorMusica.sh: dejalo en la misma carpeta que este lanzador.\""
+Icon=audio-x-generic
+Terminal=true
+Categories=AudioVideo;Audio;
+StartupNotify=true
