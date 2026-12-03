@@ -28,11 +28,11 @@ rem     --sin-buscar   se salta la comprobacion de actualizaciones
 rem  NOTA: este archivo debe ser ASCII puro y CRLF (no tocar a mano).
 rem ================================================================
 setlocal EnableExtensions
-title MusikALAN v2.23
+title MusikALAN v2.24
 rem  Marca de version: la busca este mismo archivo con findstr para
 rem  compararse con la ultima release publicada en GitHub.
 rem  NO cambiar el formato de la linea siguiente.
-rem VERSION-BUSCABLE: 2.23
+rem VERSION-BUSCABLE: 2.24
 cd /d "%~dp0"
 set "SELF=%~f0"
 set "V_LOCAL=0"
@@ -94,7 +94,7 @@ echo  %C_TIT%^| ^|\/^| ^| ^|_^| \__ \^| ^|^| ' ^<  / _ \^| ^|__ / _ \^| .` ^|%C_
 echo  %C_TIT%^|_^|  ^|_^|\___/^|___/___^|_^|\_\/_/ \_\____/_/ \_\_^|\_^|%C_FIN%
 echo.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
-echo    %C_TIT%MusikALAN v2.23%C_FIN% - preparando el entorno
+echo    %C_TIT%MusikALAN v2.24%C_FIN% - preparando el entorno
 echo    Instalador portable: no pide permisos de administrador.
 echo    Si falta algo (Python, yt-dlp, FFmpeg) se descarga e instala aqui.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
@@ -243,7 +243,7 @@ echo   La musica se guarda en tu carpeta de Musica.
 echo   La ventana de descargas se abre a continuacion.
 echo   %C_GRI%--------------------------------------------------------------------%C_FIN%
 echo.
-title MusikALAN v2.23 - YouTube a AAC/MP3/FLAC/WAV/WMA/AVI
+title MusikALAN v2.24 - YouTube a AAC/MP3/FLAC/WAV/WMA/AVI
 if defined GUIEXE goto lanzar_gui
 echo    %C_AVI%Aviso%C_FIN% este equipo no ofrece ventana independiente;
 echo    deja esta consola abierta mientras uses el programa.
@@ -588,7 +588,7 @@ rem ============ SCRIPT PYTHON EMBEBIDO (generado; no editar) ============
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjMnCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjQnCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t
@@ -3084,18 +3084,39 @@ rem ============ SCRIPT PYTHON EMBEBIDO (generado; no editar) ============
 :::ICAgICAgICAgICAgY29sYS5wdXQoKCdmaW4nLCAndmVyc2lvbicsIFRydWUsICcn
 :::KSkKCgojIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0t
 :::LS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gbWFpbgpkZWYgbWFpbigpOgogICAgX3Jl
-:::Y29uZmlndXJhcl9zYWxpZGEoKQogICAgaWYgbm90IFRLX09LOgogICAgICAgIHBy
-:::aW50KCdFc3RhIGFwbGljYWNpw7NuIG5lY2VzaXRhIFRraW50ZXIgKGludGVyZmF6
-:::IGdyw6FmaWNhKS4nKQogICAgICAgIHByaW50KCdFbCBQeXRob24gYWN0dWFsIG5v
-:::IGxvIGluY2x1eWUuJykKICAgICAgICBwcmludCgnVnVlbHZlIGEgZWplY3V0YXIg
-:::RGVzY2FyZ2Fkb3JNdXNpY2EuYmF0IHBhcmEgaW5zdGFsYXIgZWwgJwogICAgICAg
-:::ICAgICAgICdQeXRob24gYWRlY3VhZG8uJykKICAgICAgICByZXR1cm4gMQogICAg
-:::Y29tcHJvYmFyX2VudG9ybm8oKQogICAgYXBwID0gQXBwKCkKICAgIGFwcC5tYWlu
-:::bG9vcCgpCiAgICByZXR1cm4gMAoKCmlmIF9fbmFtZV9fID09ICdfX21haW5fXyc6
-:::CiAgICB0cnk6CiAgICAgICAgc3lzLmV4aXQobWFpbigpKQogICAgZXhjZXB0IFN5
-:::c3RlbUV4aXQ6CiAgICAgICAgcmFpc2UKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9u
-:::OgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBvcGVuKExPR19FUlJPUkVT
-:::LCAnYScsIGVuY29kaW5nPSd1dGYtOCcpIGFzIGZoOgogICAgICAgICAgICAgICAg
-:::Zmgud3JpdGUodHJhY2ViYWNrLmZvcm1hdF9leGMoKSArICdcbicpCiAgICAgICAg
-:::ZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgICAgICAgcGFzcwogICAgICAgIHJhaXNl
-:::Cg==
+:::Y29uZmlndXJhcl9zYWxpZGEoKQogICAgIyBbdjIuMjRdIFBhcsOhbWV0cm8gb3Bj
+:::aW9uYWwgLS1hdmlzby1saXN0byBBUkNISVZPIChzb2xvIGxvIHBhc2EgZWwKICAg
+:::ICMgaW5zdGFsYWRvciAuc2ggZGUgTGludXgpOiBlbiBjdWFudG8gbGEgdmVudGFu
+:::YSBlc3TDoSBjcmVhZGEgeQogICAgIyBkaWJ1amFkYSwgc2UgZXNjcmliZSBBUkNI
+:::SVZPLiBFbCAuc2ggZXNwZXJhIGVzZSBhcmNoaXZvIHksIGFsCiAgICAjIGFwYXJl
+:::Y2VyLCBjaWVycmEgc3UgdGVybWluYWwgZGVqYW5kbyBsYSBHVUkgc29sYSAoaWd1
+:::YWwgcXVlIGVsCiAgICAjIC5iYXQgZW4gV2luZG93cyBjb24gc3RhcnQgIiIgcHl0
+:::aG9udy5leGUpLiBFbiBXaW5kb3dzIG5vIHNlIHBhc2EKICAgICMgeSBlc3RvIG5v
+:::IHNlIHVzYS4KICAgIGFyY2hpdm9fbGlzdG8gPSBOb25lCiAgICBhcmdzID0gc3lz
+:::LmFyZ3ZbMTpdCiAgICBpZiAnLS1hdmlzby1saXN0bycgaW4gYXJnczoKICAgICAg
+:::ICBpID0gYXJncy5pbmRleCgnLS1hdmlzby1saXN0bycpCiAgICAgICAgaWYgaSAr
+:::IDEgPCBsZW4oYXJncyk6CiAgICAgICAgICAgIGFyY2hpdm9fbGlzdG8gPSBhcmdz
+:::W2kgKyAxXQogICAgaWYgbm90IFRLX09LOgogICAgICAgIHByaW50KCdFc3RhIGFw
+:::bGljYWNpw7NuIG5lY2VzaXRhIFRraW50ZXIgKGludGVyZmF6IGdyw6FmaWNhKS4n
+:::KQogICAgICAgIHByaW50KCdFbCBQeXRob24gYWN0dWFsIG5vIGxvIGluY2x1eWUu
+:::JykKICAgICAgICBwcmludCgnVnVlbHZlIGEgZWplY3V0YXIgRGVzY2FyZ2Fkb3JN
+:::dXNpY2EuYmF0IHBhcmEgaW5zdGFsYXIgZWwgJwogICAgICAgICAgICAgICdQeXRo
+:::b24gYWRlY3VhZG8uJykKICAgICAgICByZXR1cm4gMQogICAgY29tcHJvYmFyX2Vu
+:::dG9ybm8oKQogICAgYXBwID0gQXBwKCkKICAgIGlmIGFyY2hpdm9fbGlzdG86CiAg
+:::ICAgICAgdHJ5OgogICAgICAgICAgICAjIERpYnVqYXIgbGEgdmVudGFuYSBZQSAo
+:::YW50ZXMgZGUgbWFpbmxvb3ApIHBhcmEgcXVlIGVsIC5zaAogICAgICAgICAgICAj
+:::IGNpZXJyZSBzdSB0ZXJtaW5hbCBlbiBlbCBtb21lbnRvIGV4YWN0bzogbmkgYW50
+:::ZXMgKHF1ZWRhcsOtYQogICAgICAgICAgICAjIHVuIHZhY8OtbyBzaW4gdmVudGFu
+:::YSkgbmkgZGVzcHXDqXMgKHNvYnJhcsOtYSB1biB0ZXJtaW5hbCkuCiAgICAgICAg
+:::ICAgIGFwcC51cGRhdGVfaWRsZXRhc2tzKCkKICAgICAgICAgICAgYXBwLnVwZGF0
+:::ZSgpCiAgICAgICAgICAgIHdpdGggb3BlbihhcmNoaXZvX2xpc3RvLCAndycsIGVu
+:::Y29kaW5nPSd1dGYtOCcpIGFzIF9mOgogICAgICAgICAgICAgICAgX2Yud3JpdGUo
+:::J29rJykKICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICBwYXNz
+:::CiAgICBhcHAubWFpbmxvb3AoKQogICAgcmV0dXJuIDAKCgppZiBfX25hbWVfXyA9
+:::PSAnX19tYWluX18nOgogICAgdHJ5OgogICAgICAgIHN5cy5leGl0KG1haW4oKSkK
+:::ICAgIGV4Y2VwdCBTeXN0ZW1FeGl0OgogICAgICAgIHJhaXNlCiAgICBleGNlcHQg
+:::QmFzZUV4Y2VwdGlvbjoKICAgICAgICB0cnk6CiAgICAgICAgICAgIHdpdGggb3Bl
+:::bihMT0dfRVJST1JFUywgJ2EnLCBlbmNvZGluZz0ndXRmLTgnKSBhcyBmaDoKICAg
+:::ICAgICAgICAgICAgIGZoLndyaXRlKHRyYWNlYmFjay5mb3JtYXRfZXhjKCkgKyAn
+:::XG4nKQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgIHBhc3MK
+:::ICAgICAgICByYWlzZQo=

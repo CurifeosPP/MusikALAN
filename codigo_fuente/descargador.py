@@ -71,7 +71,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from urllib.request import urlopen
 
-APP_V = '2.23'
+APP_V = '2.24'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -2831,6 +2831,18 @@ if TK_OK:
 # ---------------------------------------------------------------- main
 def main():
     _reconfigurar_salida()
+    # [v2.24] Parámetro opcional --aviso-listo ARCHIVO (solo lo pasa el
+    # instalador .sh de Linux): en cuanto la ventana está creada y
+    # dibujada, se escribe ARCHIVO. El .sh espera ese archivo y, al
+    # aparecer, cierra su terminal dejando la GUI sola (igual que el
+    # .bat en Windows con start "" pythonw.exe). En Windows no se pasa
+    # y esto no se usa.
+    archivo_listo = None
+    args = sys.argv[1:]
+    if '--aviso-listo' in args:
+        i = args.index('--aviso-listo')
+        if i + 1 < len(args):
+            archivo_listo = args[i + 1]
     if not TK_OK:
         print('Esta aplicación necesita Tkinter (interfaz gráfica).')
         print('El Python actual no lo incluye.')
@@ -2839,6 +2851,17 @@ def main():
         return 1
     comprobar_entorno()
     app = App()
+    if archivo_listo:
+        try:
+            # Dibujar la ventana YA (antes de mainloop) para que el .sh
+            # cierre su terminal en el momento exacto: ni antes (quedaría
+            # un vacío sin ventana) ni después (sobraría un terminal).
+            app.update_idletasks()
+            app.update()
+            with open(archivo_listo, 'w', encoding='utf-8') as _f:
+                _f.write('ok')
+        except Exception:
+            pass
     app.mainloop()
     return 0
 

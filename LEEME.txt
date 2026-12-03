@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.23  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.24  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,23 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.24: **el terminal se cierra solo, igual que en Windows**.
+  · Igual que el .bat (start "" + pythonw.exe): cuando la ventana del
+    programa ya está abierta y dibujada, el terminal que la arrancó se
+    cierra y queda SOLO la ventana de MusikALAN. Nada de consolas de
+    fondo ni ventanas negras sin sentido.
+    - Doble clic (icono del escritorio o del .sh): la ventana del
+      terminal DESAPARECE al abrirse la del programa.
+    - Si lo arrancaste tú (musikalan o ./MusikALAN.sh): el prompt vuelve
+      en cuanto la ventana está abierta y la ventana sigue ahí.
+  · La propia app avisa al instalador de que su ventana ya está lista
+    (nuevo parámetro --aviso-listo): el terminal se cierra en el momento
+    exacto, ni antes (no queda un vacío sin ventana) ni después.
+  · Solo si la ventana NO llega a abrirse el terminal se queda abierto
+    con el error (la pausa final ahora es solo para errores), y queda un
+    registro en ~/.local/share/MusikALAN/gui.log por si hay que depurar.
+  · Windows no cambia: el .bat ya hacía esto mismo con start pythonw.
 
 Novedades v2.23: **el comando «musikalan» para la terminal** y explicación
 del «Unknown command» de fish.

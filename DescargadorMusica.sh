@@ -21,10 +21,12 @@ else
         /*) : ;;
         *)  LAUNCH="$PWD/$LAUNCH" ;;
     esac
-    # Envoltorio: corre el script y deja la ventana abierta con una pausa
-    # final (portable: no depende de opciones --hold que no todos los
-    # emuladores soportan)
-    WRAP='bash "$0" "$@"; rc=$?; echo; read -r -p "[MusikALAN] Pulsa Enter para cerrar esta ventana..." _ </dev/tty 2>/dev/null || true; exit $rc'
+    # Envoltorio: corre el script y, si TODO fue bien (rc 0), deja que la
+    # ventana del terminal se cierre sola cuando la GUI ya está abierta
+    # (v2.24, como el .bat en Windows); la pausa final solo se muestra si
+    # hubo error, para dar tiempo a leerlo (portable: no depende de
+    # opciones --hold que no todos los emuladores soportan)
+    WRAP='bash "$0" "$@"; rc=$?; if [ $rc -ne 0 ]; then echo; read -r -p "[MusikALAN] Pulsa Enter para cerrar esta ventana..." _ </dev/tty 2>/dev/null || true; fi; exit $rc'
     # Buscar terminal disponible. qterminal pasa los argumentos tras -e
     # sin reinterpretarlos (TerminalConfig recibe la lista tal cual), asi
     # que la misma invocacion que las demas vale para LXQt.
@@ -79,6 +81,11 @@ fi
 # comandos en la carpeta actual (por eso «MusikALAN.sh» a secas daba
 # «Unknown command»: un script de la carpeta actual necesita ./ delante),
 # y en fish la función autoload se carga al usarse, sin tocar el PATH.
+# Desde la v2.24 el arranque es como el .bat en Windows (start pythonw):
+# la ventana se abre desacoplada del terminal (nohup + --aviso-listo del
+# .py) y el terminal se cierra solo en cuanto la ventana está dibujada;
+# la pausa del envoltorio de doble clic solo se queda abierta si hubo
+# error, y la salida de la GUI queda en ~/.local/share/MusikALAN/gui.log.
 # Parámetros opcionales:
 #    --reinstalar   fuerza a re-extraer descargador.py
 #    --sin-buscar   se salta la comprobación de actualizaciones
@@ -88,7 +95,7 @@ set -euo pipefail
 
 # --- Configuración ---
 REPO="CurifeosPP/MusikALAN"
-V_LOCAL="2.23"
+V_LOCAL="2.24"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 APPDIR="$HOME/.local/share/MusikALAN"
@@ -457,6 +464,14 @@ instalar_comando() {
 }
 
 # --- Lanzar aplicación ---
+# [v2.24] Igual que el .bat en Windows (start "" pythonw.exe): la GUI se
+# DESACOPLA del terminal (nohup, salida al log gui.log) y, cuando la
+# ventana ya está creada y dibujada (el .py lo avisa escribiendo el
+# archivo --aviso-listo justo antes de mainloop), este terminal se
+# CIERRA SOLO y queda abierta únicamente la ventana de MusikALAN. Si lo
+# arrancaste tú (musikalan o ./MusikALAN.sh), el prompt vuelve en cuanto
+# la ventana está; si fue doble clic, la ventana del terminal desaparece.
+# Solo si algo falla el terminal se queda abierto con el error.
 lanzar_app() {
     echo
     log_gri "--------------------------------------------------------------------"
@@ -467,13 +482,45 @@ lanzar_app() {
     echo "    se actualiza solo). Desde ahora, doble clic en su icono o"
     echo "    escribe el comando: musikalan (en fish, al instante; en bash"
     echo "    puede hacer falta abrir otra terminal)."
-    echo "    La ventana de descargas se abre a continuación."
     log_gri "--------------------------------------------------------------------"
-    echo
-    
+
+    local aviso="$APPDIR/_ventana_lista"
+    rm -f "$aviso"
     cd "$APPDIR"
     export PATH="$PATH:$(dirname "$FFMPEG")"
-    exec "$GUIEXE" "$SCRIPT_PY"
+
+    log_gri "Abriendo la ventana de MusikALAN..."
+    nohup "$GUIEXE" "$SCRIPT_PY" --aviso-listo "$aviso" </dev/null >> "$APPDIR/gui.log" 2>&1 &
+    local pid=$!
+
+    # Esperar a que la ventana esté de verdad abierta (el .py escribe el
+    # archivo-aviso justo antes de mainloop) o a que el proceso muera
+    # (enseñar el error ANTES de cerrar el terminal). Máximo 20 s.
+    local i
+    for i in $(seq 1 80); do
+        if [[ -f "$aviso" ]]; then break; fi
+        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        sleep 0.25
+    done
+
+    if [[ -f "$aviso" ]]; then
+        exit 0   # ventana lista: el terminal se cierra (o devuelve el prompt)
+    fi
+    if kill -0 "$pid" 2>/dev/null; then
+        # Vivo tras 20 s sin aviso: no dejar el terminal colgado; el log
+        # queda por si la ventana no llegara a abrirse nunca.
+        log_gri "   (la ventana tarda más de lo normal; si no llegara a abrirse,"
+        log_gri "    revisa $APPDIR/gui.log)"
+        exit 0
+    fi
+
+    # El proceso murió sin crear la ventana: enseñar por qué y NO cerrar
+    local rc=0
+    wait "$pid" 2>/dev/null || rc=$?
+    log_err "La ventana no llegó a abrirse (salió con código $rc)."
+    log_gri "   Últimas líneas del registro ($APPDIR/gui.log):"
+    tail -n 15 "$APPDIR/gui.log" 2>/dev/null || true
+    return 1
 }
 
 # ================================================================
@@ -627,7 +674,7 @@ lanzar_app
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjMnCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjQnCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t
@@ -3123,18 +3170,39 @@ lanzar_app
 :::ICAgICAgICAgICAgY29sYS5wdXQoKCdmaW4nLCAndmVyc2lvbicsIFRydWUsICcn
 :::KSkKCgojIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0t
 :::LS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gbWFpbgpkZWYgbWFpbigpOgogICAgX3Jl
-:::Y29uZmlndXJhcl9zYWxpZGEoKQogICAgaWYgbm90IFRLX09LOgogICAgICAgIHBy
-:::aW50KCdFc3RhIGFwbGljYWNpw7NuIG5lY2VzaXRhIFRraW50ZXIgKGludGVyZmF6
-:::IGdyw6FmaWNhKS4nKQogICAgICAgIHByaW50KCdFbCBQeXRob24gYWN0dWFsIG5v
-:::IGxvIGluY2x1eWUuJykKICAgICAgICBwcmludCgnVnVlbHZlIGEgZWplY3V0YXIg
-:::RGVzY2FyZ2Fkb3JNdXNpY2EuYmF0IHBhcmEgaW5zdGFsYXIgZWwgJwogICAgICAg
-:::ICAgICAgICdQeXRob24gYWRlY3VhZG8uJykKICAgICAgICByZXR1cm4gMQogICAg
-:::Y29tcHJvYmFyX2VudG9ybm8oKQogICAgYXBwID0gQXBwKCkKICAgIGFwcC5tYWlu
-:::bG9vcCgpCiAgICByZXR1cm4gMAoKCmlmIF9fbmFtZV9fID09ICdfX21haW5fXyc6
-:::CiAgICB0cnk6CiAgICAgICAgc3lzLmV4aXQobWFpbigpKQogICAgZXhjZXB0IFN5
-:::c3RlbUV4aXQ6CiAgICAgICAgcmFpc2UKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9u
-:::OgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBvcGVuKExPR19FUlJPUkVT
-:::LCAnYScsIGVuY29kaW5nPSd1dGYtOCcpIGFzIGZoOgogICAgICAgICAgICAgICAg
-:::Zmgud3JpdGUodHJhY2ViYWNrLmZvcm1hdF9leGMoKSArICdcbicpCiAgICAgICAg
-:::ZXhjZXB0IEV4Y2VwdGlvbjoKICAgICAgICAgICAgcGFzcwogICAgICAgIHJhaXNl
-:::Cg==
+:::Y29uZmlndXJhcl9zYWxpZGEoKQogICAgIyBbdjIuMjRdIFBhcsOhbWV0cm8gb3Bj
+:::aW9uYWwgLS1hdmlzby1saXN0byBBUkNISVZPIChzb2xvIGxvIHBhc2EgZWwKICAg
+:::ICMgaW5zdGFsYWRvciAuc2ggZGUgTGludXgpOiBlbiBjdWFudG8gbGEgdmVudGFu
+:::YSBlc3TDoSBjcmVhZGEgeQogICAgIyBkaWJ1amFkYSwgc2UgZXNjcmliZSBBUkNI
+:::SVZPLiBFbCAuc2ggZXNwZXJhIGVzZSBhcmNoaXZvIHksIGFsCiAgICAjIGFwYXJl
+:::Y2VyLCBjaWVycmEgc3UgdGVybWluYWwgZGVqYW5kbyBsYSBHVUkgc29sYSAoaWd1
+:::YWwgcXVlIGVsCiAgICAjIC5iYXQgZW4gV2luZG93cyBjb24gc3RhcnQgIiIgcHl0
+:::aG9udy5leGUpLiBFbiBXaW5kb3dzIG5vIHNlIHBhc2EKICAgICMgeSBlc3RvIG5v
+:::IHNlIHVzYS4KICAgIGFyY2hpdm9fbGlzdG8gPSBOb25lCiAgICBhcmdzID0gc3lz
+:::LmFyZ3ZbMTpdCiAgICBpZiAnLS1hdmlzby1saXN0bycgaW4gYXJnczoKICAgICAg
+:::ICBpID0gYXJncy5pbmRleCgnLS1hdmlzby1saXN0bycpCiAgICAgICAgaWYgaSAr
+:::IDEgPCBsZW4oYXJncyk6CiAgICAgICAgICAgIGFyY2hpdm9fbGlzdG8gPSBhcmdz
+:::W2kgKyAxXQogICAgaWYgbm90IFRLX09LOgogICAgICAgIHByaW50KCdFc3RhIGFw
+:::bGljYWNpw7NuIG5lY2VzaXRhIFRraW50ZXIgKGludGVyZmF6IGdyw6FmaWNhKS4n
+:::KQogICAgICAgIHByaW50KCdFbCBQeXRob24gYWN0dWFsIG5vIGxvIGluY2x1eWUu
+:::JykKICAgICAgICBwcmludCgnVnVlbHZlIGEgZWplY3V0YXIgRGVzY2FyZ2Fkb3JN
+:::dXNpY2EuYmF0IHBhcmEgaW5zdGFsYXIgZWwgJwogICAgICAgICAgICAgICdQeXRo
+:::b24gYWRlY3VhZG8uJykKICAgICAgICByZXR1cm4gMQogICAgY29tcHJvYmFyX2Vu
+:::dG9ybm8oKQogICAgYXBwID0gQXBwKCkKICAgIGlmIGFyY2hpdm9fbGlzdG86CiAg
+:::ICAgICAgdHJ5OgogICAgICAgICAgICAjIERpYnVqYXIgbGEgdmVudGFuYSBZQSAo
+:::YW50ZXMgZGUgbWFpbmxvb3ApIHBhcmEgcXVlIGVsIC5zaAogICAgICAgICAgICAj
+:::IGNpZXJyZSBzdSB0ZXJtaW5hbCBlbiBlbCBtb21lbnRvIGV4YWN0bzogbmkgYW50
+:::ZXMgKHF1ZWRhcsOtYQogICAgICAgICAgICAjIHVuIHZhY8OtbyBzaW4gdmVudGFu
+:::YSkgbmkgZGVzcHXDqXMgKHNvYnJhcsOtYSB1biB0ZXJtaW5hbCkuCiAgICAgICAg
+:::ICAgIGFwcC51cGRhdGVfaWRsZXRhc2tzKCkKICAgICAgICAgICAgYXBwLnVwZGF0
+:::ZSgpCiAgICAgICAgICAgIHdpdGggb3BlbihhcmNoaXZvX2xpc3RvLCAndycsIGVu
+:::Y29kaW5nPSd1dGYtOCcpIGFzIF9mOgogICAgICAgICAgICAgICAgX2Yud3JpdGUo
+:::J29rJykKICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICBwYXNz
+:::CiAgICBhcHAubWFpbmxvb3AoKQogICAgcmV0dXJuIDAKCgppZiBfX25hbWVfXyA9
+:::PSAnX19tYWluX18nOgogICAgdHJ5OgogICAgICAgIHN5cy5leGl0KG1haW4oKSkK
+:::ICAgIGV4Y2VwdCBTeXN0ZW1FeGl0OgogICAgICAgIHJhaXNlCiAgICBleGNlcHQg
+:::QmFzZUV4Y2VwdGlvbjoKICAgICAgICB0cnk6CiAgICAgICAgICAgIHdpdGggb3Bl
+:::bihMT0dfRVJST1JFUywgJ2EnLCBlbmNvZGluZz0ndXRmLTgnKSBhcyBmaDoKICAg
+:::ICAgICAgICAgICAgIGZoLndyaXRlKHRyYWNlYmFjay5mb3JtYXRfZXhjKCkgKyAn
+:::XG4nKQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgIHBhc3MK
+:::ICAgICAgICByYWlzZQo=
