@@ -1,4 +1,4 @@
-# MusikALAN v2.20 — Descargador de Música para YouTube
+# MusikALAN v2.21 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -112,6 +112,32 @@ directamente y sin subcarpetas por formato (carpeta cambiable en la ventana).
 El programa y sus componentes viven en `%APPDATA%\Roaming\MusikALAN`; si
 venías de una versión anterior, el propio .bat mueve solo esa instalación
 antigua a la nueva carpeta (sin volver a descargar nada).
+
+## Uso en Linux
+
+El release incluye todo lo necesario:
+
+- **`DescargadorMusica.tar.gz` (recomendado)**: extrae, entra en la carpeta
+  `MusikALAN` y haz doble clic. El tar.gz **conserva el permiso de
+  ejecución** al extraer (Ark, File Roller, etc.), así que el explorador
+  ejecuta el script en lugar de mostrarlo como texto. Al extraerlo con
+  `tar` también se conservan los permisos.
+- **`DescargadorMusica.sh` suelto**: un archivo bajado del navegador pierde
+  el permiso de ejecución, así que el doble clic lo abre como texto. La
+  primera vez arráncalo una vez desde una terminal:
+  `bash DescargadorMusica.sh` (o `chmod +x DescargadorMusica.sh` y luego
+  doble clic).
+- **`MusikALAN-Linux.desktop`**: lanzador que ejecuta el .sh con `bash`
+  aunque no tenga permiso de ejecución; déjalo en la misma carpeta que el
+  .sh (o en Descargas). En el tar.gz viene ya con permisos.
+
+Sea por la vía que sea, la primera ejecución instala lo que falte (Python,
+yt-dlp, mutagen, FFmpeg, con apt/dnf/**pacman**/zypper) y crea el icono
+«MusikALAN» en el escritorio y en el menú de aplicaciones: a partir de ahí,
+doble clic como el .bat de Windows. El .sh se auto-actualiza solo. El
+envoltorio de terminal detecta qterminal (LXQt/CachyOS), konsole,
+gnome-terminal, xfce4-terminal, lxterminal, kitty, xterm, etc. Los datos
+viven en `~/.local/share/MusikALAN` y la música en tu carpeta Música.
 
 ## Formato AVI para reproductor sheiju 1.8"
 

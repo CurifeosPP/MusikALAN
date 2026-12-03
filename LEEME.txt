@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.20  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.21  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -12,6 +12,25 @@ permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tema oscuro, desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.21: **el doble clic en LXQt/CachyOS funciona de verdad**.
+  · El envoltorio de terminal ahora detecta qterminal, la terminal de
+    LXQt (CachyOS, Lubuntu, Mint LXQt...): si el explorador lanza el
+    .sh sin terminal, ahora la ventana se abre sí o sí también en LXQt.
+  · El relevo a terminal usa siempre la RUTA ABSOLUTA del .sh: da igual
+    desde qué carpeta o con qué ruta relativa se arranque.
+  · El release incluye ahora DescargadorMusica.tar.gz: al extraerlo,
+    DescargadorMusica.sh y MusikALAN-Linux.desktop CONSERVAN el permiso
+    de ejecución. Los navegadores y los ZIP lo pierden al bajar los
+    archivos sueltos, y por eso el explorador te mostraba el script como
+    texto en lugar de ejecutarlo. Con el tar.gz: extrae, entra en la
+    carpeta MusikALAN y haz doble clic (si el explorador pregunta,
+    vale tanto «Ejecutar» como «Ejecutar en una terminal»).
+  · ¿Solo te bajaste el .sh suelto y el doble clic te lo muestra como
+    texto? Arráncalo una vez desde una terminal:
+        bash DescargadorMusica.sh
+    (la primera vez instala todo y crea el icono «MusikALAN» en el
+    escritorio; desde ahí, doble clic como el .bat de Windows).
 
 Novedades v2.20: **el doble clic de verdad, como el .bat de Windows**.
   · En la primera instalación el .sh crea un icono «MusikALAN» en el

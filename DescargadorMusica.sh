@@ -3,26 +3,37 @@
 # MUSIKALAN - instalador y lanzador todo-en-uno para Linux
 # ================================================================
 # Si se ejecuta con doble clic (sin terminal), se relanza en una terminal.
-# Detecta terminales comunes: gnome-terminal, konsole, xfce4-terminal,
-# mate-terminal, lxterminal, terminator, alacritty, kitty, xterm,
-# x-terminal-emulator y tilix. En la primera instalacion crea ademas un
-# ICONO «MusikALAN» en el escritorio y en el menu de aplicaciones: desde
-# entonces el programa se abre con doble clic en cualquier entorno,
-# igual que el .bat en Windows.
+# Detecta terminales comunes: gnome-terminal, konsole, qterminal (la de
+# LXQt: CachyOS, Lubuntu, Mint LXQt...), xfce4-terminal, mate-terminal,
+# lxterminal, terminator, alacritty, kitty, xterm, x-terminal-emulator
+# y tilix. En la primera instalacion crea ademas un ICONO «MusikALAN» en
+# el escritorio y en el menu de aplicaciones: desde entonces el programa
+# se abre con doble clic en cualquier entorno, igual que el .bat en
+# Windows.
 if [[ -t 0 && -t 1 && -t 2 ]]; then
     : # Ya estamos en terminal, continuar normal
 else
+    # Ruta absoluta del propio script: algunos gestores (y el lanzador
+    # .desktop) arrancan con ruta relativa, y la terminal nueva puede
+    # empezar en otra carpeta: sin esto, el relevo perderia el script
+    LAUNCH="$0"
+    case "$LAUNCH" in
+        /*) : ;;
+        *)  LAUNCH="$PWD/$LAUNCH" ;;
+    esac
     # Envoltorio: corre el script y deja la ventana abierta con una pausa
     # final (portable: no depende de opciones --hold que no todos los
     # emuladores soportan)
     WRAP='bash "$0" "$@"; rc=$?; echo; read -r -p "[MusikALAN] Pulsa Enter para cerrar esta ventana..." _ </dev/tty 2>/dev/null || true; exit $rc'
-    # Buscar terminal disponible
-    for term in gnome-terminal konsole xfce4-terminal mate-terminal lxterminal terminator alacritty kitty xterm x-terminal-emulator tilix; do
+    # Buscar terminal disponible. qterminal pasa los argumentos tras -e
+    # sin reinterpretarlos (TerminalConfig recibe la lista tal cual), asi
+    # que la misma invocacion que las demas vale para LXQt.
+    for term in gnome-terminal konsole qterminal xfce4-terminal mate-terminal lxterminal terminator alacritty kitty xterm x-terminal-emulator tilix; do
         if command -v "$term" &>/dev/null; then
             if [[ "$term" == "gnome-terminal" ]]; then
-                exec "$term" -- bash -c "$WRAP" "$0" "$@"
+                exec "$term" -- bash -c "$WRAP" "$LAUNCH" "$@"
             else
-                exec "$term" -e bash -c "$WRAP" "$0" "$@"
+                exec "$term" -e bash -c "$WRAP" "$LAUNCH" "$@"
             fi
         fi
     done
@@ -55,7 +66,9 @@ fi
 # Desde la v2.18 el .sh se auto-actualiza solo al arrancar; desde la
 # v2.19 verifica el codec WMA de FFmpeg; desde la v2.20, en la primera
 # instalacion crea un icono «MusikALAN» en el escritorio y en el menu:
-# el programa se abre con doble clic como el .bat en Windows.
+# el programa se abre con doble clic como el .bat en Windows. Desde la
+# v2.21 se detecta tambien qterminal (la terminal de LXQt, la de CachyOS)
+# y el relevo a terminal usa siempre la ruta absoluta del script.
 # Parámetros opcionales:
 #    --reinstalar   fuerza a re-extraer descargador.py
 #    --sin-buscar   se salta la comprobación de actualizaciones
@@ -65,7 +78,7 @@ set -euo pipefail
 
 # --- Configuración ---
 REPO="CurifeosPP/MusikALAN"
-V_LOCAL="2.20"
+V_LOCAL="2.21"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 APPDIR="$HOME/.local/share/MusikALAN"
@@ -563,7 +576,7 @@ lanzar_app
 :::CmltcG9ydCB0aHJlYWRpbmcKaW1wb3J0IHRpbWUKaW1wb3J0IHRyYWNlYmFjawpm
 :::cm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKZnJvbSB1cmxsaWIucGFyc2UgaW1wb3J0
 :::IHBhcnNlX3FzLCB1cmxlbmNvZGUsIHVybHBhcnNlLCB1cmx1bnBhcnNlCmZyb20g
-:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjAnCkFQ
+:::dXJsbGliLnJlcXVlc3QgaW1wb3J0IHVybG9wZW4KCkFQUF9WID0gJzIuMjEnCkFQ
 :::UF9ESVIgPSBQYXRoKF9fZmlsZV9fKS5yZXNvbHZlKCkucGFyZW50ClJVVEFfQUpV
 :::U1RFUyA9IEFQUF9ESVIgLyAnYWp1c3Rlcy5qc29uJwpMT0dfRVJST1JFUyA9IEFQ
 :::UF9ESVIgLyAnZGVzY2FyZ2Fkb3JfZXJyb3Jlcy5sb2cnCgojIC0tLS0tLS0tLS0t
