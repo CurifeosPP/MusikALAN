@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.26  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.27  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -10,9 +10,34 @@ Un solo archivo (DescargadorMusica.bat) que lo hace todo: instala lo
 que falte (Python, yt-dlp, mutagen y FFmpeg, en modo portable y SIN
 permisos de administrador) y luego abre la ventana "MusikALAN": una
 interfaz gráfica con tres temas (Claro, Oscuro y Alans Touch), BUSCADOR
-de canciones, desplegables de
+de canciones en YouTube Music,
+desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.27: la búsqueda va en **YouTube Music**, el buscador se
+**colapsa y vuelve a mostrarse**, y **Alans Touch es el tema por
+defecto** (con grises más claros y el campo de búsqueda arreglado).
+  · La búsqueda de canciones ahora se hace en **music.youtube.com** con
+    el filtro oficial de CANCIONES: resultados musicales de verdad, sin
+    listas ni álbumes colados. Si YouTube Music no responde o no trae
+    nada, se reintenta solo en YouTube (ytsearch) para que nunca te
+    quedes sin resultados. Las descargas siguen saliendo con el mismo
+    formato, calidad, carátula y etiquetas de siempre.
+  · Botón «Ocultar buscador» (arriba a la derecha, junto a Opciones):
+    esconde el grupo de búsqueda entero para que la ventana quede más
+    compacta; el botón pasa a «Mostrar buscador» y lo vuelve a abrir.
+    El estado se recuerda entre sesiones, y si llega una búsqueda con
+    resultados mientras está oculto, el grupo se vuelve a mostrar solo.
+  · El tema por defecto ahora es «Alans Touch» (si tenías Oscuro
+    guardado de una versión anterior, se pasa a Alans Touch una única
+    vez; después se respeta el tema que elijas).
+  · Arreglado: en Oscuro y Alans Touch el texto que escribías en el
+    campo de búsqueda se veía blanco sobre barra blanca (invisible).
+    Ahora el campo se colorea como los demás en los tres temas.
+  · Grises de Alans Touch más claros y legibles sobre el negro: textos
+    secundarios #c9c9c9 (antes #aaaaaa), registro #d2d2d2 (antes
+    #bbbbbb), placeholder #999999 (antes #666666) y bordes #383838.
 
 Novedades v2.26: **BUSCADOR de canciones integrado** y **tema nuevo
 «Alans Touch»** (estilo de TheSwordLauncher).

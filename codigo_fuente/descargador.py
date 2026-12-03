@@ -57,12 +57,17 @@ si bajar solo la cancion pegada o la playlist completa (con una pausa
 de 2 s entre canciones para no saturar a YouTube).
 
 Desde la v2.26 el apartado de descarga estrena BUSQUEDA integrada:
-el grupo «Buscar en YouTube» busca canciones por nombre (via ytsearch
-de yt-dlp, sin abrir el navegador), las muestra en una tabla con canal
-duracion, permite elegir una o varias (Ctrl+clic) y descargarlas en
-cola con la misma calidad/formato/carpetas de siempre. Ademas hay
-TRES temas visuales: Claro, Oscuro y «Alans Touch» (estilo CRT/PS1 de
-TheSwordLauncher: fondo negro puro, paneles #0d0d0d, cinta roja
+el grupo «Buscar canciones en YouTube Music» busca canciones por
+nombre (sin abrir el navegador), las muestra en una tabla con canal,
+permite elegir una o varias (Ctrl+clic) y descargarlas en cola con la
+misma calidad/formato/carpetas de siempre. Desde la v2.27 la busqueda
+se hace en YOUTUBE MUSIC con el filtro oficial de canciones (si Music
+no responde o no trae nada, reintenta en YouTube), el grupo del
+buscador se puede COLAPSAR y volver a mostrar con el boton de la fila
+superior (se recuerda en ajustes.json), el tema por defecto pasa a ser
+«Alans Touch» y sus grises se aclararon para leerse bien sobre negro.
+Hay TRES temas visuales: Claro, Oscuro y «Alans Touch» (estilo CRT/PS1
+de TheSwordLauncher: fondo negro puro, paneles #0d0d0d, cinta roja
 #cc3344 y tipografia monoespaciada). El tema se elige en la fila
 superior y se guarda en ajustes.json. La misma app sirve en Windows y
 en Linux.
@@ -80,10 +85,10 @@ import threading
 import time
 import traceback
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
-from urllib.request import urlopen
+from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
+from urllib.request import Request, urlopen
 
-APP_V = '2.26'
+APP_V = '2.27'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -163,11 +168,12 @@ def _destino_por_defecto():
 
 AJUSTES_DEFECTO = {
     'destino': _destino_por_defecto(),
-    'tema': 'Oscuro',
+    'tema': 'Alans Touch',   # v2.27: el tema de la casa por defecto
     'formato': 'AAC',
     'calidad': '128k',
     'embeber': True,
     'cookies': '',    # v2.9: navegador cuyas cookies usar si YouTube bloquea
+    'buscador_oculto': False,  # v2.27: grupo «Buscar canciones» colapsado
 }
 
 
@@ -204,6 +210,17 @@ def guardar_ajustes():
 
 
 AJUSTES = cargar_ajustes()
+
+# v2.27: el tema por defecto pasa a ser «Alans Touch». Si el ajuste
+# guardado sigue siendo el antiguo defecto (Oscuro) y el usuario aún
+# no ha elegido tema con esta version, se pasa UNA unica vez a Alans
+# Touch; la marca tema_elegido_v27 hace que despues se respete el
+# tema que el usuario elija (Oscuro incluido).
+if (AJUSTES.get('tema') == 'Oscuro'
+        and not AJUSTES.get('tema_elegido_v27')):
+    AJUSTES['tema'] = 'Alans Touch'
+    AJUSTES['tema_elegido_v27'] = True
+    guardar_ajustes()
 
 
 # ---------------------------------------- desinstalación (v2.25)
@@ -370,6 +387,85 @@ def sin_playlist(url):
     except Exception:
         pass
     return url, False
+
+
+# v2.27: parametro «sp» del filtro oficial de CANCIONES de la busqueda
+# de music.youtube.com (via YoutubeMusicSearchURLIE de yt-dlp)
+SP_CANCIONES_YTM = 'EgWKAQIIAWoKEAoQAxAEEAkQBQ%3D%3D'
+
+
+def _completar_canales(items, hilos=6):
+    """v2.27: la búsqueda plana de YouTube Music trae solo id y título
+    (sin canal). Esto completa el CANAL de cada resultado con el
+    endpoint público oembed de YouTube: una petición HTTP ligera que
+    NO pasa por la verificación anti-bot del reproductor (a diferencia
+    de extraer cada video con yt-dlp, que sí la dispara). Va en
+    paralelo y es best-effort: lo que no se complete se muestra con
+    «—» y jamás rompe la lista ya conseguida."""
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+    except Exception:
+        return
+
+    def trabajo(it):
+        try:
+            u = ('https://www.youtube.com/oembed?url='
+                 + 'https://www.youtube.com/watch?v=' + it['id']
+                 + '&format=json')
+            r = urlopen(Request(u, headers={'User-Agent': 'Mozilla/5.0'}),
+                        timeout=10)
+            d = json.loads(r.read().decode('utf-8'))
+            canal = str(d.get('author_name') or '').strip()
+            # los canales de música de YouTube llevan el sufijo « - Topic»
+            canal = re.sub(r'\s+-\s+Topic$', '', canal).strip()
+            if canal:
+                it['canal'] = canal[:38]
+        except Exception:
+            pass
+
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, hilos)) as pool:
+            list(pool.map(trabajo, items))
+    except Exception:
+        pass
+
+
+def _items_de_busqueda(info):
+    """Convierte las entradas planas de una busqueda (de YouTube Music
+    o de YouTube) en la lista de dicts que pinta la tabla del buscador.
+    Se queda solo con VIDEOS individuales (descarta albumes, listas y
+    artistas que cuelan en la busqueda de Music), quita duplicados y
+    normaliza las URLs a www.youtube.com/watch?v=..."""
+    items = []
+    vistos = set()
+    for e in (info.get('entries') or []):
+        u = str(e.get('url') or e.get('webpage_url') or '')
+        eid = str(e.get('id') or '')
+        if u and not u.startswith('http'):
+            u = 'https://www.youtube.com/watch?v=' + (eid or u)
+        elif not u and eid:
+            u = 'https://www.youtube.com/watch?v=' + eid
+        if not u.startswith('http'):
+            continue
+        if '/watch' not in u and 'youtu.be/' not in u:
+            continue  # album, lista de reproduccion o artista
+        m = (re.search(r'[?&]v=([A-Za-z0-9_-]{6,})', u)
+             or re.search(r'youtu\.be/([A-Za-z0-9_-]{6,})', u))
+        vid = m.group(1) if m else (eid or None)
+        if not vid or vid in vistos:
+            continue
+        vistos.add(vid)
+        u = re.sub(r'^https?://music\.youtube\.com/',
+                   'https://www.youtube.com/', u)
+        dur = e.get('duration')
+        items.append(dict(
+            url=u,
+            id=vid,
+            titulo=str(e.get('title') or '?')[:90],
+            canal=str(e.get('channel') or e.get('uploader') or '')[:38],
+            dur=(int(dur) if isinstance(dur, (int, float))
+                 and dur else None)))
+    return items
 
 
 def es_url_playlist(url):
@@ -1959,21 +2055,23 @@ TEMAS = {
         cinta=None, mono=False),
     # v2.26: paleta CRT/PS1 de TheSwordLauncher
     # (curifeospp.github.io/TheSwordLauncher): negro puro, paneles casi
-    # negros, acento rojo y tipografia monoespaciada. El rojo de error
-    # se aclara un poco (#e05566) para que se lea bien sobre negro.
+    # negros, acento rojo y tipografia monoespaciada. En la v2.27 los
+    # grises se ACLARARON (texto2 #aaaaaa -> #c9c9c9, log #bbbbbb ->
+    # #d2d2d2, placeholder #666666 -> #999999, bordes #2a2a2a ->
+    # #383838) para que se lean bien sobre el fondo negro.
     'Alans Touch': dict(
-        fondo='#000000', campo='#080808', campo_borde='#2a2a2a',
-        texto='#f0f0f0', texto2='#aaaaaa',
+        fondo='#000000', campo='#080808', campo_borde='#383838',
+        texto='#f0f0f0', texto2='#c9c9c9',
         boton='#1a1a1a', boton_act='#333333', boton_txt='#f0f0f0',
-        log='#0a0a0a', log_txt='#bbbbbb', acento='#cc3344',
-        ok='#7ec97f', error='#e05566', aviso='#d8b64a', trough='#0d0d0d',
-        placeholder='#666666', panel='#0d0d0d', seleccion='#cc3344',
+        log='#0a0a0a', log_txt='#d2d2d2', acento='#cc3344',
+        ok='#8fd694', error='#e05566', aviso='#e0c25c', trough='#0d0d0d',
+        placeholder='#999999', panel='#0d0d0d', seleccion='#cc3344',
         cinta='#cc3344', mono=True),
 }
 
 PLACEHOLDER_URL = 'https://www.youtube.com/watch?v=...'
 PLACEHOLDER_BUSQ = ('Escribe el nombre de una canción, artista o '
-                    'video...')
+                    'álbum...')
 
 FUENTE_UI = ('Segoe UI', 9)
 FUENTE_BTN = ('Segoe UI', 10)
@@ -1997,9 +2095,9 @@ if TK_OK:
             self.cola = queue.Queue()
             self._ocupado = False
             self._en_placeholder = True
-            self._tema_actual = AJUSTES.get('tema', 'Oscuro')
+            self._tema_actual = AJUSTES.get('tema', 'Alans Touch')
             if self._tema_actual not in TEMAS:
-                self._tema_actual = 'Oscuro'
+                self._tema_actual = 'Alans Touch'
             # v2.26: resultados de la busqueda y familia monoespaciada
             # para el tema «Alans Touch»
             self._resultados_busq = []
@@ -2106,7 +2204,7 @@ if TK_OK:
 
             # --- fila Tema ------------------------------------------------
             f0 = tk.Frame(marco)
-            f0.grid(row=0, column=0, sticky='ew', pady=(0, 6))
+            f0.grid(row=1, column=0, sticky='ew', pady=(0, 6))
             self._wg['f0'] = f0
             self._wg['lbl_tema'] = tk.Label(f0, text='Tema:',
                                             font=self._fu('ui'))
@@ -2121,15 +2219,22 @@ if TK_OK:
             self.btn_opciones = self._boton(f0, 'Opciones',
                                             self._abrir_opciones)
             self.btn_opciones.pack(side='right', ipady=3)
+            # v2.27: colapsar / volver a mostrar el buscador de canciones
+            self.btn_busq_toggle = self._boton(f0, 'Ocultar buscador',
+                                               self._alternar_buscador)
+            self.btn_busq_toggle.pack(side='right', padx=(0, 8), ipady=3)
             # v2.26: cinta roja superior, imita el borde del navbar de
-            # TheSwordLauncher; solo se ve en el tema «Alans Touch»
-            self.cinta = tk.Frame(f0, height=2, bd=0, highlightthickness=0)
+            # TheSwordLauncher; solo se ve en el tema «Alans Touch».
+            # v2.27: fila propia del grid (fila 0), ocupa TODO el ancho
+            # de la ventana, como el border-bottom de la web
+            self.cinta = tk.Frame(marco, height=2, bd=0, highlightthickness=0)
+            self.cinta.grid(row=0, column=0, sticky='ew')
             self._wg['cinta'] = self.cinta
 
             # --- grupo: URL de YouTube ------------------------------------
             gu = tk.LabelFrame(marco, text='URL de YouTube', font=FUENTE_UI,
                                relief='solid', bd=1)
-            gu.grid(row=1, column=0, sticky='ew', pady=5)
+            gu.grid(row=2, column=0, sticky='ew', pady=5)
             self._wg['gu'] = gu
             gu.columnconfigure(0, weight=1)
             self.ent_url = tk.Entry(gu, font=FUENTE_UI, relief='flat',
@@ -2144,15 +2249,17 @@ if TK_OK:
             self.btn_x = self._boton(gu, 'X', self._limpiar_url, width=3)
             self.btn_x.grid(row=0, column=2, sticky='e', padx=(0, 8), ipady=3)
 
-            # --- grupo: Buscar en YouTube (v2.26) --------------------------
-            # Busca por nombre con ytsearch de yt-dlp, sin pegar URL ni
+            # --- grupo: Buscar canciones en YouTube Music (v2.26/27) ------
+            # Busca por nombre en music.youtube.com (filtro oficial de
+            # CANCIONES; si no, reintenta en YouTube), sin pegar URL ni
             # abrir el navegador. Resultados en tabla; se eligen una o
-            # varias (Ctrl+clic) y se descargan en cola.
+            # varias (Ctrl+clic) y se descargan en cola. El grupo se
+            # puede colapsar con «Ocultar buscador» (v2.27).
             gb = tk.LabelFrame(
                 marco,
-                text='Buscar en YouTube (escribe el nombre y pulsa Buscar)',
+                text='Buscar canciones en YouTube Music',
                 font=self._fu('ui'), relief='solid', bd=1)
-            gb.grid(row=2, column=0, sticky='ew', pady=5)
+            gb.grid(row=3, column=0, sticky='ew', pady=5)
             self._wg['gb'] = gb
             gb.columnconfigure(0, weight=1)
             fbu = tk.Frame(gb)
@@ -2182,7 +2289,7 @@ if TK_OK:
                 fres, columns=('titulo', 'canal', 'duracion'),
                 show='headings', height=5, selectmode='extended',
                 style='Resultados.Treeview')
-            self.trv_busq.heading('titulo', text='Canción / video')
+            self.trv_busq.heading('titulo', text='Canción')
             self.trv_busq.heading('canal', text='Canal')
             self.trv_busq.heading('duracion', text='Dur.')
             self.trv_busq.column('titulo', width=380, anchor='w')
@@ -2215,7 +2322,7 @@ if TK_OK:
             # --- grupo: Formato y calidad ---------------------------------
             gf = tk.LabelFrame(marco, text='Formato y calidad', font=FUENTE_UI,
                                relief='solid', bd=1)
-            gf.grid(row=3, column=0, sticky='ew', pady=5)
+            gf.grid(row=4, column=0, sticky='ew', pady=5)
             self._wg['gf'] = gf
             gf.columnconfigure(1, weight=1)
             self._wg['lbl_fmt'] = tk.Label(gf, text='Formato:', font=FUENTE_UI)
@@ -2271,7 +2378,7 @@ if TK_OK:
             # --- grupo: estimación ----------------------------------------
             ge = tk.LabelFrame(marco, text='Estimación', font=FUENTE_UI,
                                relief='solid', bd=1)
-            ge.grid(row=4, column=0, sticky='ew', pady=5)
+            ge.grid(row=5, column=0, sticky='ew', pady=5)
             self._wg['ge'] = ge
             ge.columnconfigure(0, weight=1)
             self.lbl_estimacion = tk.Label(
@@ -2288,26 +2395,26 @@ if TK_OK:
             self.btn_descargar = self._boton(marco, 'Descargar y convertir',
                                              self._accion_descargar,
                                              fuente=FUENTE_BTN_G, alto=2)
-            self.btn_descargar.grid(row=5, column=0, sticky='ew', pady=(7, 4))
+            self.btn_descargar.grid(row=6, column=0, sticky='ew', pady=(7, 4))
             self.btn_comprobar = self._boton(
                 marco, 'Comprobar calidad de la carpeta',
                 self._accion_comprobar, fuente=FUENTE_BTN)
-            self.btn_comprobar.grid(row=6, column=0, sticky='ew', pady=3)
+            self.btn_comprobar.grid(row=7, column=0, sticky='ew', pady=3)
 
             # --- estado + barra de progreso --------------------------------
             self.lbl_estado = tk.Label(marco, text='', font=FUENTE_UI,
                                        anchor='w')
-            self.lbl_estado.grid(row=7, column=0, sticky='ew', pady=(4, 0))
+            self.lbl_estado.grid(row=8, column=0, sticky='ew', pady=(4, 0))
             self.barra = ttk.Progressbar(
                 marco, maximum=100, style='gx.Horizontal.TProgressbar')
-            self.barra.grid(row=8, column=0, sticky='ew', pady=(2, 4))
+            self.barra.grid(row=9, column=0, sticky='ew', pady=(2, 4))
 
             # --- registro (log) --------------------------------------------
             self.txt_log = ScrolledText(marco, font=FUENTE_LOG, height=10,
                                         relief='flat', bd=0, wrap='word',
                                         state='disabled')
-            self.txt_log.grid(row=9, column=0, sticky='nsew')
-            marco.rowconfigure(9, weight=1)
+            self.txt_log.grid(row=10, column=0, sticky='nsew')
+            marco.rowconfigure(10, weight=1)
             for tag, conf in (
                     ('info', {}),
                     ('gris', {}),
@@ -2335,6 +2442,8 @@ if TK_OK:
                              self.cmb_calidad, self.cmb_cookies)]
             # v2.26: inventario de fuentes de la ventana principal
             self._registrar_fuentes()
+            # v2.27: recuperar el estado guardado del buscador
+            self._ver_buscador(not AJUSTES.get('buscador_oculto', False))
 
         # ------------------------------------------------ helpers widgets
         def _boton(self, padre, texto, cmd, width=None, fuente=None,
@@ -2410,6 +2519,28 @@ if TK_OK:
             self._refrescar_ph_busq()
             self.ent_busq.focus_set()
 
+        # ------------------- colapsar el buscador (v2.27)
+        def _ver_buscador(self, visible):
+            """Muestra u oculta el grupo del buscador de canciones.
+            grid_remove recuerda la posicion, asi que grid() la restaura
+            tal cual al volver a mostrarlo. El estado se guarda en
+            ajustes.json (buscador_oculto)."""
+            gb = self._wg.get('gb')
+            if gb is None:
+                return
+            if visible:
+                gb.grid()
+                self.btn_busq_toggle.configure(text='Ocultar buscador')
+            else:
+                gb.grid_remove()
+                self.btn_busq_toggle.configure(text='Mostrar buscador')
+
+        def _alternar_buscador(self):
+            ocultar = not bool(AJUSTES.get('buscador_oculto', False))
+            AJUSTES['buscador_oculto'] = ocultar
+            guardar_ajustes()
+            self._ver_buscador(not ocultar)
+
         def _on_busq_in(self, _e=None):
             if getattr(self, '_en_ph_busq', False):
                 self.ent_busq.delete(0, 'end')
@@ -2442,62 +2573,69 @@ if TK_OK:
                           'instalador para instalarlo.', 'error')
                 return
             self._iniciar(self._hilo_buscar, {'q': q},
-                          'Buscando en YouTube...')
+                          'Buscando en YouTube Music...')
 
         def _hilo_buscar(self, cfg):
-            """v2.26: busca en YouTube con ytsearch de yt-dlp (flat: una
-            sola peticion) y publica ('resultados', items, consulta)."""
+            """v2.27: busca CANCIONES en YouTube Music (music.youtube.com
+            con el filtro oficial «Canciones», una sola peticion plana)
+            y publica ('resultados', items, consulta). Si Music no
+            responde o no trae nada, reintenta en YouTube (ytsearch)
+            para no dejar al usuario sin resultados."""
             cola = self.cola
 
             def log(m, t='info'):
                 cola.put(('log', m, t))
 
+            q = str(cfg['q'])
+            o = {'quiet': True, 'no_warnings': True,
+                 'extract_flat': True, 'socket_timeout': 30,
+                 'logger': REGISTRO, 'skip_download': True}
+            _anti_bot(o)
+            items = []
             try:
-                log('Buscando «' + str(cfg['q'])[:60] + '» en YouTube...',
-                    'gris')
-                o = {'quiet': True, 'no_warnings': True,
-                     'extract_flat': True, 'socket_timeout': 30,
-                     'logger': REGISTRO, 'skip_download': True}
-                _anti_bot(o)
+                log('Buscando «' + q[:60] + '» en YouTube Music...', 'gris')
+                url_m = ('https://music.youtube.com/search?q='
+                         + quote_plus(q) + '&sp=' + SP_CANCIONES_YTM)
                 with YT_DLP.YoutubeDL(o) as ydl:
-                    info = ydl.extract_info('ytsearch12:' + str(cfg['q']),
-                                            download=False)
-                items = []
-                for e in (info.get('entries') or []):
-                    u = str(e.get('url') or e.get('webpage_url') or '')
-                    eid = e.get('id')
-                    if u and not u.startswith('http'):
-                        u = ('https://www.youtube.com/watch?v='
-                             + (str(eid) if eid else u))
-                    elif not u and eid:
-                        u = 'https://www.youtube.com/watch?v=' + str(eid)
-                    if not u.startswith('http'):
-                        continue
-                    dur = e.get('duration')
-                    items.append(dict(
-                        url=u,
-                        titulo=str(e.get('title') or '?')[:90],
-                        canal=str(e.get('channel')
-                                  or e.get('uploader') or '')[:38],
-                        dur=(int(dur) if isinstance(dur, (int, float))
-                             and dur else None)))
-                cola.put(('resultados', items[:12], str(cfg['q'])))
+                    info = ydl.extract_info(url_m, download=False)
+                items = _items_de_busqueda(info)
             except Exception as e:
-                log('La búsqueda falló: ' + self._msg_error(e), 'error')
-                if _es_bloqueo_bot(str(e)):
-                    log('YouTube pidió verificación a la búsqueda: en '
-                        '«Si YouTube bloquea:» elige Usar cookies de tu '
-                        'navegador y reintenta.', 'gris')
-                cola.put(('resultados', [], str(cfg['q'])))
+                log('YouTube Music no respondió ('
+                    + self._msg_error(e)[:90] + ').', 'aviso')
+            if not items:
+                try:
+                    log('Pruebo la búsqueda en YouTube...', 'gris')
+                    with YT_DLP.YoutubeDL(o) as ydl:
+                        info = ydl.extract_info('ytsearch12:' + q,
+                                                download=False)
+                    items = _items_de_busqueda(info)
+                except Exception as e:
+                    log('La búsqueda falló: ' + self._msg_error(e), 'error')
+                    if _es_bloqueo_bot(str(e)):
+                        log('YouTube pidió verificación a la búsqueda: '
+                            'en «Si YouTube bloquea:» elige Usar cookies '
+                            'de tu navegador y reintenta.', 'gris')
+            else:
+                # v2.27: rellenar el canal que la búsqueda plana de Music
+                # no trae (oembed público, en paralelo, best-effort: si
+                # falla, la fila queda con «—»)
+                if any(not it['canal'] for it in items):
+                    _completar_canales(items[:12])
+            cola.put(('resultados', items[:12], q))
 
         def _mostrar_resultados(self, items, consulta):
+            # v2.27: si el buscador estaba colapsado, se vuelve a mostrar
+            if items and AJUSTES.get('buscador_oculto'):
+                AJUSTES['buscador_oculto'] = False
+                guardar_ajustes()
+                self._ver_buscador(True)
             self._resultados_busq = items
             self.trv_busq.delete(*self.trv_busq.get_children())
             for i, it in enumerate(items):
                 dur = fmt_tiem(it['dur']) if it.get('dur') else '—'
                 self.trv_busq.insert('', 'end', iid=str(i),
                                      values=(it.get('titulo', '?'),
-                                             it.get('canal', ''), dur))
+                                             it.get('canal') or '—', dur))
             if items:
                 self._log(f'{len(items)} resultados para «{consulta}»: '
                           'selecciona una (o varias con Ctrl+clic) y '
@@ -2571,6 +2709,15 @@ if TK_OK:
                 highlightbackground=t['campo_borde'],
                 highlightcolor=t['acento'],
                 disabledbackground=t['campo'], disabledforeground=t['texto2'])
+            # v2.27: el campo del buscador tambien se colorea (antes se
+            # quedaba con el fondo blanco del sistema y el texto claro
+            # de los temas Oscuro/Alans Touch era invisible)
+            self.ent_busq.configure(
+                bg=t['campo'], fg=t['texto'], insertbackground=t['texto'],
+                highlightbackground=t['campo_borde'],
+                highlightcolor=t['acento'],
+                disabledbackground=t['campo'],
+                disabledforeground=t['texto2'])
             self.ent_carpeta.configure(
                 bg=t['campo'], fg=t['texto'], insertbackground=t['texto'],
                 highlightbackground=t['campo_borde'],
@@ -2582,12 +2729,14 @@ if TK_OK:
                 b.configure(bg=t['boton'], fg=t['boton_txt'],
                             activebackground=t['boton_act'],
                             activeforeground=t['boton_txt'])
-            # v2.26: cinta roja superior solo en Alans Touch
+            # v2.26/27: cinta roja superior solo en Alans Touch (fila 0
+            # del grid, todo el ancho; grid_remove y grid() recuerdan la
+            # posición al cambiar de tema)
             if t.get('cinta'):
-                self.cinta.configure(bg=t['cinta'])
-                self.cinta.pack(side='bottom', fill='x')
+                self.cinta.configure(bg=t['cinta'], height=2)
+                self.cinta.grid()
             else:
-                self.cinta.pack_forget()
+                self.cinta.grid_remove()
             # v2.26: tipografia del tema (mono en Alans Touch)
             f_map = {'ui': self._fu('ui'), 'btn': self._fu('btn'),
                      'btn_g': self._fu('btn_g'), 'log': self._fu('log')}

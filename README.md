@@ -1,4 +1,4 @@
-# MusikALAN v2.26 — Descargador de Música para YouTube
+# MusikALAN v2.27 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -11,18 +11,29 @@ descargas.
 ## Características
 
 - Interfaz gráfica (Tkinter) con **tres temas: Claro / Oscuro / Alans Touch**
-  (el nuevo «Alans Touch» imita el estilo CRT/PS1 de
-  [TheSwordLauncher](https://curifeospp.github.io/TheSwordLauncher/):
-  negro puro, acento rojo y tipografía monoespaciada; el cambio de tema
-  se aplica al instante y se guarda en `ajustes.json`)
-- **Buscador de canciones integrado (nuevo en la v2.26)**: grupo
-  «Buscar en YouTube» en la propia ventana — escribe el nombre de la
-  canción y pulsa Buscar (sin pegar URL ni abrir el navegador); la
-  tabla muestra hasta 12 resultados con título, canal y duración;
-  elige una o varias (Ctrl+clic) y pulsa «Descargar seleccionadas»
-  para bajarlas en cola. Doble clic en un resultado lo pone en el
-  campo de URL por si quieres estimar antes. La búsqueda usa yt-dlp
-  (ytsearch) y las mismas cookies de reserva que las descargas
+  («Alans Touch» es el **tema por defecto desde la v2.27** e imita el estilo
+  CRT/PS1 de [TheSwordLauncher](https://curifeospp.github.io/TheSwordLauncher/):
+  negro puro, acento rojo y tipografía monoespaciada; desde la v2.27 sus
+  grises están aclarados (#c9c9c9/#d2d2d2) para leerse bien sobre el negro;
+  el cambio de tema se aplica al instante y se guarda en `ajustes.json`)
+- **Buscador de canciones en YouTube Music (nuevo en la v2.26, mejorado en
+  la v2.27)**: grupo «Buscar canciones en YouTube Music» en la propia
+  ventana — escribe el nombre de la canción y pulsa Buscar (sin pegar URL
+  ni abrir el navegador); desde la v2.27 busca en **music.youtube.com con
+  el filtro oficial de canciones** (sin listas ni álbumes colados) y si
+  Music no responde reintenta solo en YouTube; la tabla muestra hasta 12
+  resultados con título, canal y duración; elige una o varias (Ctrl+clic)
+  y pulsa «Descargar seleccionadas» para bajarlas en cola. Doble clic en
+  un resultado lo pone en el campo de URL por si quieres estimar antes.
+  Usa yt-dlp y las mismas cookies de reserva que las descargas
+- **El buscador se colapsa (nuevo en la v2.27)**: botón «Ocultar buscador»
+  arriba a la derecha (junto a Opciones) esconde el grupo entero para una
+  ventana más compacta; pasa a «Mostrar buscador» y lo vuelve a abrir. El
+  estado se recuerda entre sesiones y si llega una búsqueda con resultados
+  estando oculto, el grupo se vuelve a mostrar solo
+- **Arreglado en la v2.27**: en Oscuro y Alans Touch el texto del campo de
+  búsqueda se veía blanco sobre barra blanca; ahora el campo se colorea
+  como los demás en los tres temas
 - Formatos: **AAC (.m4a) 96/128k** · **MP3 96/128/192/256/320k** · **FLAC** ·
   **WAV** · **WMA 96/128k** · **AVI (sheiju 1.8" 128x160, MJPEG 16 fps +
   PCM 22050 Hz)**
