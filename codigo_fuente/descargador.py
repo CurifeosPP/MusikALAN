@@ -60,12 +60,22 @@ Desde la v2.26 el apartado de descarga estrena BUSQUEDA integrada:
 el grupo «Buscar canciones en YouTube Music» busca canciones por
 nombre (sin abrir el navegador), las muestra en una tabla con canal,
 permite elegir una o varias (Ctrl+clic) y descargarlas en cola con la
-misma calidad/formato/carpetas de siempre. Desde la v2.27 la busqueda
-se hace en YOUTUBE MUSIC con el filtro oficial de canciones (si Music
-no responde o no trae nada, reintenta en YouTube), el grupo del
-buscador se puede COLAPSAR y volver a mostrar con el boton de la fila
-superior (se recuerda en ajustes.json), el tema por defecto pasa a ser
-«Alans Touch» y sus grises se aclararon para leerse bien sobre negro.
+misma calidad/formato/carpetas de siempre. Desde la v2.28 la busqueda
+va POR LA API INTERNA de YouTube Music (InnerTube: una peticion de
+~1 s; antes se extraia la pagina web de Music con yt-dlp y tardaba
+10-30 s), cada tarea SOLO desactiva SUS botones (buscar ya no deja
+muertos descargar/comprobar/carpeta/opciones, y la busqueda SIEMPRE
+avisa de su fin), abrir la carpeta en Linux prueba varios visores
+(xdg-open, gio, kde-open, PCManFM...) expandiendo ~ y avisa si
+ninguno funciona, y MANTENER el clic izquierdo 3 s sobre un resultado
+de la busqueda abre su URL en el navegador predeterminado (con cuenta
+atras en el estado; soltar antes de tiempo cancela). Desde la v2.27
+la busqueda se hace en YOUTUBE MUSIC con el filtro oficial de
+canciones (si Music no responde o no trae nada, reintenta en
+YouTube), el grupo del buscador se puede COLAPSAR y volver a mostrar
+con el boton de la fila superior (se recuerda en ajustes.json), el
+tema por defecto pasa a ser «Alans Touch» y sus grises se aclararon
+para leerse bien sobre negro.
 Hay TRES temas visuales: Claro, Oscuro y «Alans Touch» (estilo CRT/PS1
 de TheSwordLauncher: fondo negro puro, paneles #0d0d0d, cinta roja
 #cc3344 y tipografia monoespaciada). El tema se elige en la fila
@@ -84,11 +94,12 @@ import tempfile
 import threading
 import time
 import traceback
+import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
 from urllib.request import Request, urlopen
 
-APP_V = '2.27'
+APP_V = '2.28'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -393,6 +404,20 @@ def sin_playlist(url):
 # de music.youtube.com (via YoutubeMusicSearchURLIE de yt-dlp)
 SP_CANCIONES_YTM = 'EgWKAQIIAWoKEAoQAxAEEAkQBQ%3D%3D'
 
+# v2.28: cada tarea SOLO desactiva SUS botones. Antes cualquier tarea
+# (incluida la busqueda) desactivaba TODO el panel: descargar,
+# comprobar, abrir/cambiar carpeta y opciones se quedaban muertos, y
+# con el fallo del «fin» de la busqueda (v2.27) se quedaban muertos
+# PARA SIEMPRE. Los nombres son atributos de la App; lo que no este
+# en la lista (carpeta, opciones, pegar...) NUNCA se desactiva.
+GRUPOS_ACCION = {
+    'busqueda': ('btn_buscar', 'btn_busq_x'),
+    'descarga': ('btn_descargar', 'btn_desc_sel'),
+    'estimacion': ('btn_estimar',),
+    'comprobacion': ('btn_comprobar',),
+    'actualizacion': (),
+}
+
 
 def _completar_canales(items, hilos=6):
     """v2.27: la búsqueda plana de YouTube Music trae solo id y título
@@ -468,6 +493,130 @@ def _items_de_busqueda(info):
     return items
 
 
+def _buscar_ytm_rapida(q, limite=12, timeout=8):
+    """v2.28: busqueda de CANCIONES por la API interna de YouTube Music
+    (InnerTube, la misma que usa la propia web de music.youtube.com):
+    UNA sola peticion POST de ~0,5 s — frente a los 10-30 s de la via
+    anterior (yt-dlp extrayendo la pagina web de resultados, con su
+    verificacion anti-bot) — y sin yt-dlp, sin cookies y sin JS.
+    Devuelve la misma lista de dicts que _items_de_busqueda; si la API
+    cambia o no responde lanza excepcion y el llamador usa la via
+    lenta como respaldo. El canal sale del run que enlaza al canal y
+    la duracion de los VIDEOS viene al final del subtitulo («Artista •
+    96 M de visualizaciones • 4:33»); en las CANCIONES Music no la da:
+    la fila la muestra con «—»."""
+    cuerpo = json.dumps({
+        'context': {'client': {
+            'clientName': 'WEB_REMIX',
+            'clientVersion': '1.20240401.01.00',
+            'hl': 'es', 'gl': 'US',
+        }},
+        'query': str(q),
+        'params': 'EgIQAQ==',  # filtro oficial «Canciones» de Music
+    }).encode('utf-8')
+    peticion = Request(
+        'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
+        data=cuerpo,
+        headers={
+            'Content-Type': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) '
+                          'Gecko/20100101 Firefox/128.0',
+            'X-YouTube-Client-Name': '67',
+            'X-YouTube-Client-Version': '1.20240401.01.00',
+            'Origin': 'https://music.youtube.com',
+            'Referer': 'https://music.youtube.com/',
+        })
+    with urlopen(peticion, timeout=timeout) as r:
+        d = json.loads(r.read().decode('utf-8'))
+
+    filas = []
+
+    def coger(nodo):
+        # Recoge TODOS los musicResponsiveListItemRenderer que cuelguen
+        # de la respuesta, sea cual sea la disposicion (por secciones,
+        # por estante musicShelfRenderer o card de «mejor resultado»).
+        if isinstance(nodo, dict):
+            lr = nodo.get('musicResponsiveListItemRenderer')
+            if isinstance(lr, dict):
+                filas.append(lr)
+            for v in nodo.values():
+                coger(v)
+        elif isinstance(nodo, list):
+            for v in nodo:
+                coger(v)
+
+    coger(d.get('contents') or {})
+
+    def _runs(col):
+        fc = col.get('musicResponsiveListItemFlexColumnRenderer') or {}
+        return ((fc.get('text') or {}).get('runs')) or []
+
+    items = []
+    vistos = set()
+    for lr in filas:
+        cols = lr.get('flexColumns') or []
+        if not cols:
+            continue
+        r0 = _runs(cols[0])
+        if not r0:
+            continue
+        vid = None
+        for ep in (r0[0].get('navigationEndpoint') or {},):
+            we = ep.get('watchEndpoint') or {}
+            if we.get('videoId'):
+                vid = str(we['videoId'])
+                break
+        if not vid:
+            continue  # album, artista o lista: no es un video descargable
+        if vid in vistos:
+            continue
+        titulo = ''.join(x.get('text', '') for x in r0).strip()
+        if not titulo:
+            continue
+        vistos.add(vid)
+        canal = ''
+        dur = None
+        if len(cols) > 1:
+            rs1 = _runs(cols[1])
+            # Canal: el run que ENLAZA a un canal (browseId UC...). En
+            # Music las canciones vienen como «Canción • Artista» y los
+            # videos como «Artista • 96 M de visualizaciones • 4:33»,
+            # asi que el trozo de texto no basta (salen las vistas).
+            for x in rs1:
+                nav = (x.get('navigationEndpoint') or {})
+                be = (nav.get('browseEndpoint') or {})
+                bid = str(be.get('browseId') or '')
+                if bid.startswith('UC') and x.get('text'):
+                    canal = str(x['text']).strip()
+                    break
+            # Duracion: el ultimo trozo con forma de tiempo (4:33,
+            # 1:02:30); en las canciones Music no la trae
+            for x in reversed(rs1):
+                mm = re.match(r'^(\d+):(\d\d)(?::(\d\d))?$',
+                              str(x.get('text') or '').strip())
+                if mm:
+                    a, b, c = mm.groups()
+                    dur = ((int(a) * 3600 + int(b) * 60 + int(c)) if c
+                           else (int(a) * 60 + int(b)))
+                    break
+            # Respaldo por texto si no habia enlace al canal
+            if not canal:
+                todo = ''.join(x.get('text', '') for x in rs1)
+                partes = todo.split(' • ')
+                canal = (partes[1] if len(partes) >= 2
+                         else partes[0]).strip()
+            canal = re.sub(r'\s+-\s+Topic$', '', canal).strip()
+        items.append(dict(
+            url='https://www.youtube.com/watch?v=' + vid,
+            id=vid,
+            titulo=titulo[:90],
+            canal=canal[:38],
+            dur=dur))
+        if len(items) >= limite:
+            break
+    return items
+
+
 def es_url_playlist(url):
     """True si la URL pertenece a una lista de reproducción (lleva list=)."""
     try:
@@ -487,14 +636,60 @@ def es_solo_lista(url):
         return False
 
 
+def ruta_expand(p):
+    """Convierte lo escrito en el campo de carpeta en una ruta de
+    verdad: expande ~ y ~usuario (os.path.expandvars NO los expande)
+    y las variables de entorno, y quita comillas sobrantes."""
+    return Path(os.path.expanduser(
+        os.path.expandvars(str(p).strip().strip('"'))))
+
+
 def abrir_carpeta(ruta):
-    try:
-        if os.name == 'nt':
-            os.startfile(str(ruta))  # noqa: solo Windows
-        else:
-            subprocess.Popen(['xdg-open', str(ruta)])
-    except Exception:
-        pass
+    """Abre la carpeta en el gestor de archivos del sistema.
+    Devuelve True si se lanzo algun visor (v2.28). En Linux xdg-open
+    a veces no existe, o existe pero no sabe que hacer con la ruta
+    (sin GVfs, sin navegador por defecto...) y salia sin abrir NADA y
+    sin avisar: ahora se prueban varios visores por orden y el que
+    falle rapido deja paso al siguiente. Windows no cambia."""
+    p = str(ruta)
+    if os.name == 'nt':
+        try:
+            os.startfile(p)  # noqa: solo Windows
+            return True
+        except Exception:
+            return False
+    visores = (
+        (['xdg-open', p], True),      # generico: mirar si falla rapido
+        (['gio', 'open', p], True),
+        (['kde-open5', p], False),
+        (['kde-open', p], False),
+        (['pcmanfm-qt', p], False),
+        (['thunar', p], False),
+        (['nautilus', p], False),
+        (['dolphin', p], False),
+    )
+    for cmd, esperar in visores:
+        exe = shutil.which(cmd[0])
+        if not exe:
+            continue
+        try:
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            continue
+        if not esperar:
+            return True
+        # Los genericos (xdg-open/gio) a veces salen al instante con un
+        # error (sin GVfs, sin nada asociado...). Si sigue vivo o salio
+        # bien, funciono; si no, probamos el siguiente visor.
+        try:
+            time.sleep(0.4)
+            if proc.poll() is None or proc.poll() == 0:
+                return True
+        except Exception:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- ffmpeg
@@ -2101,6 +2296,14 @@ if TK_OK:
             # v2.26: resultados de la busqueda y familia monoespaciada
             # para el tema «Alans Touch»
             self._resultados_busq = []
+            # v2.28: mantener el clic izquierdo 3 s sobre un resultado
+            # abre su URL en el navegador predeterminado
+            self._hold_after = None
+            self._hold_activo = False
+            self._hold_iid = None
+            self._hold_url = ''
+            self._hold_titulo = ''
+            self._hold_seg = 0
             self._familia_mono_fam = self._familia_mono()
 
             self._estilo = ttk.Style(self)
@@ -2568,19 +2771,21 @@ if TK_OK:
             if not q:
                 return
             self._guardar()
-            if YT_DLP is None:
-                self._log('yt-dlp no está instalado. Ejecuta el '
-                          'instalador para instalarlo.', 'error')
-                return
+            # v2.28: ya NO se exige yt-dlp para buscar — la ruta rápida
+            # (API interna de Music) no lo necesita; solo los respaldos
             self._iniciar(self._hilo_buscar, {'q': q},
-                          'Buscando en YouTube Music...')
+                          'Buscando en YouTube Music...', 'busqueda')
 
         def _hilo_buscar(self, cfg):
-            """v2.27: busca CANCIONES en YouTube Music (music.youtube.com
-            con el filtro oficial «Canciones», una sola peticion plana)
-            y publica ('resultados', items, consulta). Si Music no
-            responde o no trae nada, reintenta en YouTube (ytsearch)
-            para no dejar al usuario sin resultados."""
+            """v2.28: busca CANCIONES en YouTube Music. Ruta RAPIDA por
+            la API interna (InnerTube): una peticion, ~1 s (antes iban
+            10-30 s porque yt-dlp extraia la pagina web de Music). Si
+            la ruta rapida no responde, respaldo por la pagina web de
+            Music con yt-dlp y, si tampoco hay nada, reintenta en
+            YouTube (ytsearch) para no dejar al usuario sin resultados.
+            IMPORTANTE: SIEMPRE termina poniendo ('fin','busqueda',...)
+            en la cola (v2.27 no lo ponia y los botones quedaban
+            bloqueados para siempre tras la primera busqueda)."""
             cola = self.cola
 
             def log(m, t='info'):
@@ -2591,37 +2796,63 @@ if TK_OK:
                  'extract_flat': True, 'socket_timeout': 30,
                  'logger': REGISTRO, 'skip_download': True}
             _anti_bot(o)
-            items = []
             try:
-                log('Buscando «' + q[:60] + '» en YouTube Music...', 'gris')
-                url_m = ('https://music.youtube.com/search?q='
-                         + quote_plus(q) + '&sp=' + SP_CANCIONES_YTM)
-                with YT_DLP.YoutubeDL(o) as ydl:
-                    info = ydl.extract_info(url_m, download=False)
-                items = _items_de_busqueda(info)
-            except Exception as e:
-                log('YouTube Music no respondió ('
-                    + self._msg_error(e)[:90] + ').', 'aviso')
-            if not items:
+                items = []
                 try:
-                    log('Pruebo la búsqueda en YouTube...', 'gris')
-                    with YT_DLP.YoutubeDL(o) as ydl:
-                        info = ydl.extract_info('ytsearch12:' + q,
-                                                download=False)
-                    items = _items_de_busqueda(info)
+                    t0 = time.time()
+                    log('Buscando «' + q[:60] + '» en YouTube Music...',
+                        'gris')
+                    items = _buscar_ytm_rapida(q)
+                    log(f'({time.time() - t0:.1f} s)', 'gris')
                 except Exception as e:
-                    log('La búsqueda falló: ' + self._msg_error(e), 'error')
-                    if _es_bloqueo_bot(str(e)):
-                        log('YouTube pidió verificación a la búsqueda: '
-                            'en «Si YouTube bloquea:» elige Usar cookies '
-                            'de tu navegador y reintenta.', 'gris')
-            else:
-                # v2.27: rellenar el canal que la búsqueda plana de Music
-                # no trae (oembed público, en paralelo, best-effort: si
-                # falla, la fila queda con «—»)
-                if any(not it['canal'] for it in items):
-                    _completar_canales(items[:12])
-            cola.put(('resultados', items[:12], q))
+                    log('La ruta rápida de Music no respondió ('
+                        + self._msg_error(e)[:90]
+                        + '); pruebo por la vía web...', 'aviso')
+                if not items and YT_DLP is not None:
+                    try:
+                        url_m = ('https://music.youtube.com/search?q='
+                                 + quote_plus(q)
+                                 + '&sp=' + SP_CANCIONES_YTM)
+                        with YT_DLP.YoutubeDL(o) as ydl:
+                            info = ydl.extract_info(url_m, download=False)
+                        items = _items_de_busqueda(info)
+                    except Exception as e:
+                        log('YouTube Music no respondió ('
+                            + self._msg_error(e)[:90] + ').', 'aviso')
+                    if items and any(not it['canal'] for it in items):
+                        # v2.27: rellenar el canal que la búsqueda plana
+                        # de Music no trae (oembed público, en paralelo,
+                        # best-effort; la ruta rápida ya trae el canal)
+                        _completar_canales(items[:12])
+                if not items and YT_DLP is not None:
+                    try:
+                        log('Pruebo la búsqueda en YouTube...', 'gris')
+                        with YT_DLP.YoutubeDL(o) as ydl:
+                            info = ydl.extract_info('ytsearch12:' + q,
+                                                    download=False)
+                        items = _items_de_busqueda(info)
+                    except Exception as e:
+                        log('La búsqueda falló: ' + self._msg_error(e),
+                            'error')
+                        if _es_bloqueo_bot(str(e)):
+                            log('YouTube pidió verificación a la '
+                                'búsqueda: en «Si YouTube bloquea:» '
+                                'elige Usar cookies de tu navegador y '
+                                'reintenta.', 'gris')
+                elif not items:
+                    log('Sin respaldo: yt-dlp no está instalado (solo '
+                        'descargas). Ejecuta el instalador si quieres '
+                        'también el respaldo por la vía web.', 'gris')
+                cola.put(('resultados', items[:12], q))
+            except Exception as e:  # nada debe dejar la UI colgada
+                try:
+                    cola.put(('log', 'Error inesperado en la búsqueda: '
+                              + self._msg_error(e), 'error'))
+                    cola.put(('resultados', [], q))
+                except Exception:
+                    pass
+            finally:
+                cola.put(('fin', 'busqueda', True, ''))
 
         def _mostrar_resultados(self, items, consulta):
             # v2.27: si el buscador estaba colapsado, se vuelve a mostrar
@@ -2639,7 +2870,10 @@ if TK_OK:
             if items:
                 self._log(f'{len(items)} resultados para «{consulta}»: '
                           'selecciona una (o varias con Ctrl+clic) y '
-                          'pulsa «Descargar seleccionadas».', 'ok')
+                          'pulsa «Descargar seleccionadas». Doble clic '
+                          'pone la URL arriba y MANTÉN el clic 3 s '
+                          'sobre una fila para abrirla en tu navegador.',
+                          'ok')
                 self.trv_busq.selection_set('0')
             else:
                 self._log('Sin resultados. Prueba con otras palabras.',
@@ -2668,7 +2902,8 @@ if TK_OK:
                 return
             n = len(urls)
             self._iniciar(self._hilo_descargar, {'lote': urls},
-                          f'Descargando {n} canción(es) de la búsqueda...')
+                          f'Descargando {n} canción(es) de la búsqueda...',
+                          'descarga')
 
         def _accion_usar_resultado(self, _e=None):
             sel = self.trv_busq.selection()
@@ -2688,6 +2923,82 @@ if TK_OK:
 
         def _on_doble_click_res(self, _e=None):
             self._accion_usar_resultado()
+
+        # -------- mantener el clic 3 s -> abrir en el navegador (v2.28)
+        def _on_press_res(self, e):
+            """Click izquierdo PULSADO sobre una fila: arranca la cuenta
+            atras de 3 s. Al soltar antes de tiempo se cancela."""
+            self._cancelar_mantener()
+            try:
+                # identify('region', ...) devuelve el TEXTO 'cell'/'heading'
+                region = self.trv_busq.identify('region', e.x, e.y)
+            except Exception:
+                return
+            iid = self.trv_busq.identify_row(e.y)
+            if region != 'cell' or not iid:
+                return
+            try:
+                it = self._resultados_busq[int(iid)]
+            except (KeyError, IndexError, ValueError):
+                return
+            url = str(it.get('url') or '')
+            if not url.startswith('http'):
+                return
+            self._hold_iid = iid
+            self._hold_url = url
+            self._hold_titulo = str(it.get('titulo') or '')
+            self._hold_seg = 3
+            self._hold_activo = True
+            self._hold_after = self.after(1000, self._mantener_tic)
+
+        def _mantener_tic(self):
+            """Un tic por segundo mientras el click sigue pulsado."""
+            self._hold_after = None
+            if not self._hold_activo:
+                return
+            self._hold_seg -= 1
+            if self._hold_seg <= 0:
+                self._hold_activo = False
+                try:
+                    webbrowser.open_new_tab(self._hold_url)
+                except Exception as ex:
+                    self._log('No se pudo abrir el navegador: '
+                              + self._msg_error(ex), 'aviso')
+                    self.lbl_estado.configure(text='Listo.')
+                    return
+                self.lbl_estado.configure(text='Abierta en el navegador.')
+                self._log('Abierta en tu navegador: ' + self._hold_titulo,
+                          'ok')
+                return
+            self.lbl_estado.configure(
+                text='Sigue pulsando... se abre en el navegador en '
+                     + str(self._hold_seg) + ' s')
+            self._hold_after = self.after(1000, self._mantener_tic)
+
+        def _cancelar_mantener(self):
+            if self._hold_after is not None:
+                try:
+                    self.after_cancel(self._hold_after)
+                except Exception:
+                    pass
+                self._hold_after = None
+                # se solto antes de los 3 s: devolver el estado
+                if not self._ocupado:
+                    self.lbl_estado.configure(text='Listo.')
+            self._hold_activo = False
+
+        def _on_release_res(self, _e=None):
+            self._cancelar_mantener()
+
+        def _on_motion_res(self, e):
+            # si el dedo se desliza a OTRA fila, se cancela; moverse
+            # dentro de la misma fila no rompe la cuenta
+            if self._hold_activo and self._hold_iid:
+                try:
+                    if self.trv_busq.identify_row(e.y) != self._hold_iid:
+                        self._cancelar_mantener()
+                except Exception:
+                    self._cancelar_mantener()
 
         # ------------------------------------------------ tema
         def _aplicar_tema(self):
@@ -2825,6 +3136,15 @@ if TK_OK:
             self.ent_busq.bind('<FocusOut>', self._on_busq_out)
             self.ent_busq.bind('<Return>', lambda e: self._accion_buscar())
             self.trv_busq.bind('<Double-1>', self._on_doble_click_res)
+            # v2.28: mantener el clic izquierdo 3 s sobre una fila
+            # abre su URL en el navegador predeterminado
+            self.trv_busq.bind('<ButtonPress-1>', self._on_press_res)
+            # Tk entrega como «doble» la segunda pulsacion que llega
+            # rapido (tambien con eventos sinteticos): mantener 3 s
+            # tras un doble clic debe funcionar igual
+            self.trv_busq.bind('<Double-ButtonPress-1>', self._on_press_res)
+            self.trv_busq.bind('<ButtonRelease-1>', self._on_release_res)
+            self.trv_busq.bind('<B1-Motion>', self._on_motion_res)
             self.ent_carpeta.bind('<FocusOut>', self._on_carpeta_escrita)
             self.protocol('WM_DELETE_WINDOW', self._al_cerrar)
             self.bind('<Control-u>', lambda e: self._accion_actualizar())
@@ -2886,8 +3206,7 @@ if TK_OK:
             guardar_ajustes()
 
         def _on_carpeta_escrita(self, _e=None):
-            p = Path(os.path.expandvars(
-                self.ent_carpeta.get().strip().strip('"')))
+            p = ruta_expand(self.ent_carpeta.get())
             try:
                 p.mkdir(parents=True, exist_ok=True)
                 AJUSTES['destino'] = str(p)
@@ -2897,9 +3216,10 @@ if TK_OK:
 
         def _cambiar_carpeta(self):
             actual = self.ent_carpeta.get().strip() or AJUSTES['destino']
+            act = ruta_expand(actual)
             nueva = filedialog.askdirectory(
                 title='Elige la carpeta donde guardar las descargas',
-                initialdir=actual if os.path.isdir(actual) else str(Path.home()))
+                initialdir=act if act.is_dir() else str(Path.home()))
             if not nueva:
                 return
             try:
@@ -2914,13 +3234,21 @@ if TK_OK:
             self._log('Carpeta de guardado: ' + nueva, 'gris')
 
         def _abrir_destino(self):
-            p = Path(os.path.expandvars(
-                self.ent_carpeta.get().strip().strip('"')))
+            # v2.28: expandir ~ y variables de entorno (antes una ruta
+            # con ~ creaba una carpeta literal «~/...» relativa y nada
+            # se abria) y avisar si el gestor de archivos no se abrio.
+            p = ruta_expand(self.ent_carpeta.get())
             try:
                 p.mkdir(parents=True, exist_ok=True)
             except OSError:
                 pass
-            abrir_carpeta(p)
+            if abrir_carpeta(p):
+                self._log('Carpeta abierta: ' + str(p), 'gris')
+            else:
+                self._log('No se pudo abrir la carpeta «' + str(p)
+                          + '»: no hay xdg-open/gio ni gestor de archivos. '
+                          'Abre la ruta a mano; las descargas NO se '
+                          'ven afectadas.', 'aviso')
 
         # ------------------------------------ opciones (v2.25, ambos SO)
         def _abrir_opciones(self):
@@ -3298,22 +3626,28 @@ if TK_OK:
             self.after(80, self._bombear_cola)
 
         # ------------------------------------------------ tareas
-        def _habilitar_acciones(self, on):
-            estado = 'normal' if on else 'disabled'
-            for b in (self.btn_descargar, self.btn_comprobar,
-                      self.btn_estimar, self.btn_cambiar, self.btn_abrir,
-                      self.btn_pegar, self.btn_x, self.btn_opciones,
-                      self.btn_buscar, self.btn_busq_x,
-                      self.btn_desc_sel, self.btn_usar_res):
-                b.configure(state=estado, cursor='hand2' if on else 'arrow')
+        def _habilitar_acciones(self, on, grupo=None):
+            if on:
+                # fin de tarea: TODO vuelve a estar activo
+                nombres = set()
+                for g in GRUPOS_ACCION.values():
+                    nombres.update(g)
+                estado, cursor = 'normal', 'hand2'
+            else:
+                nombres = set(GRUPOS_ACCION.get(grupo, ()))
+                estado, cursor = 'disabled', 'arrow'
+            for nombre in nombres:
+                b = getattr(self, nombre, None)
+                if b is not None and b.winfo_exists():
+                    b.configure(state=estado, cursor=cursor)
 
-        def _iniciar(self, objetivo, cfg, texto):
+        def _iniciar(self, objetivo, cfg, texto, grupo='descarga'):
             if self._ocupado:
-                self._log('Ya hay una tarea en curso; espera a que termine.',
-                          'aviso')
+                self._log('Ya hay una tarea en curso; espera a que '
+                          'termine.', 'aviso')
                 return False
             self._ocupado = True
-            self._habilitar_acciones(False)
+            self._habilitar_acciones(False, grupo)
             self.lbl_estado.configure(text=texto)
             threading.Thread(target=objetivo, args=(cfg,), daemon=True).start()
             return True
@@ -3328,6 +3662,8 @@ if TK_OK:
                 self.lbl_estado.configure(text='Listo.')
                 # La descarga fue bien: se limpia la URL para la siguiente.
                 self._reset_url()
+            elif tipo == 'busqueda' and ok:
+                self.lbl_estado.configure(text='Listo.')
             elif not ok:
                 self.lbl_estado.configure(text='Terminado con errores.')
                 if tipo == 'descarga':
@@ -3360,7 +3696,8 @@ if TK_OK:
                 return
             self._guardar()
             cfg = {'url': url}
-            self._iniciar(self._hilo_estimar, cfg, 'Estimando tamaño...')
+            self._iniciar(self._hilo_estimar, cfg, 'Estimando tamaño...',
+                          'estimacion')
             self.lbl_estimacion.configure(
                 text='Calculando...', fg=TEMAS[self._tema_actual]['texto2'])
 
@@ -3389,19 +3726,21 @@ if TK_OK:
                               'entera.', 'aviso')
                     playlist = True
             cfg = {'url': url, 'playlist': playlist}
-            self._iniciar(self._hilo_descargar, cfg, 'Descargando...')
+            self._iniciar(self._hilo_descargar, cfg, 'Descargando...',
+                          'descarga')
 
         def _accion_comprobar(self):
             self._guardar()
             self._iniciar(self._hilo_comprobar, {},
-                          'Comprobando la carpeta...')
+                          'Comprobando la carpeta...', 'comprobacion')
 
         def _accion_actualizar(self):
             if not YT_DLP:
                 self._log('yt-dlp no está instalado; ejecuta '
                           'DescargadorMusica.bat.', 'error')
                 return
-            self._iniciar(self._hilo_actualizar, {}, 'Actualizando yt-dlp...')
+            self._iniciar(self._hilo_actualizar, {},
+                          'Actualizando yt-dlp...', 'actualizacion')
 
         # ------------------------------------------------ hilos
         def _hilo_estimar(self, cfg):
@@ -3572,8 +3911,8 @@ if TK_OK:
             clave = self._fmt_actual_solo(AJUSTES.get('formato', 'AAC'))
             calidad = AJUSTES.get('calidad', '128k')
             embeber = bool(AJUSTES.get('embeber', True))
-            destino = Path(os.path.expandvars(
-                str(AJUSTES.get('destino', _destino_por_defecto()))))
+            destino = ruta_expand(
+                str(AJUSTES.get('destino', _destino_por_defecto())))
             try:
                 if YT_DLP is None:
                     log('yt-dlp no está instalado. Ejecuta '
@@ -3731,8 +4070,8 @@ if TK_OK:
             def log(m, t='info'):
                 cola.put(('log', m, t))
 
-            carpeta = Path(os.path.expandvars(
-                str(AJUSTES.get('destino', _destino_por_defecto()))))
+            carpeta = ruta_expand(
+                str(AJUSTES.get('destino', _destino_por_defecto())))
             try:
                 if not carpeta.is_dir():
                     log(f'La carpeta todavía no existe: {carpeta}', 'aviso')

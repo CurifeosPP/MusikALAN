@@ -1,4 +1,4 @@
-# MusikALAN v2.27 — Descargador de Música para YouTube
+# MusikALAN v2.28 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -6,7 +6,7 @@ en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
 instala lo que falte **sin permisos de administrador** y abre la ventana de
 descargas.
 
-![Interfaz](gui_v2_oscuro.png)
+![Interfaz con el buscador de YouTube Music (tema Alans Touch)](gui_v2_busqueda.png)
 
 ## Características
 
@@ -17,15 +17,34 @@ descargas.
   grises están aclarados (#c9c9c9/#d2d2d2) para leerse bien sobre el negro;
   el cambio de tema se aplica al instante y se guarda en `ajustes.json`)
 - **Buscador de canciones en YouTube Music (nuevo en la v2.26, mejorado en
-  la v2.27)**: grupo «Buscar canciones en YouTube Music» en la propia
+  la v2.27 y volando desde la v2.28)**: grupo «Buscar canciones en YouTube
+  Music» en la propia
   ventana — escribe el nombre de la canción y pulsa Buscar (sin pegar URL
-  ni abrir el navegador); desde la v2.27 busca en **music.youtube.com con
-  el filtro oficial de canciones** (sin listas ni álbumes colados) y si
-  Music no responde reintenta solo en YouTube; la tabla muestra hasta 12
-  resultados con título, canal y duración; elige una o varias (Ctrl+clic)
-  y pulsa «Descargar seleccionadas» para bajarlas en cola. Doble clic en
-  un resultado lo pone en el campo de URL por si quieres estimar antes.
-  Usa yt-dlp y las mismas cookies de reserva que las descargas
+  ni abrir el navegador); desde la v2.28 la búsqueda va **por la API interna
+  de YouTube Music** (la misma que usa la web de music.youtube.com): **una
+  sola petición de ~1 segundo** (antes se extraía la página web de Music con
+  yt-dlp y tardaba de 10 a 30 s), con el filtro oficial de canciones (sin
+  listas ni álbumes colados); si la ruta rápida no responde, respaldo por la
+  vía web de Music y, si no hay nada, reintenta solo en YouTube; la tabla
+  muestra hasta 12 resultados con título, canal y duración; elige una o
+  varias (Ctrl+clic) y pulsa «Descargar seleccionadas» para bajarlas en
+  cola. Doble clic en un resultado lo pone en el campo de URL por si
+  quieres estimar antes. **Mantén el clic izquierdo 3 s sobre un resultado
+  y su URL se abre en tu navegador predeterminado** (cuenta atrás en la
+  barra de estado; al soltar antes de tiempo se cancela). Usa yt-dlp y las
+  mismas cookies de reserva que las descargas
+- **Cada tarea solo desactiva SUS botones (arreglado en la v2.28)**: buscar
+  ya no deja muertos descargar/comprobar la carpeta/abrir/cambiar/opciones;
+  antes cualquier tarea desactivaba TODO el panel y, peor, la búsqueda
+  nunca avisaba de su fin así que tras la primera búsqueda los botones
+  quedaban bloqueados hasta reiniciar. Ahora la búsqueda siempre avisa de
+  que terminó y los botones se recuperan siempre
+- **Abrir la carpeta funciona en Linux (arreglado en la v2.28)**: antes
+  solo probaba `xdg-open` y si fallaba (sin GVfs, sin gestor asociado…)
+  no hacía nada y ni avisaba; ahora prueba varios visores por orden
+  (xdg-open, gio, kde-open, PCManFM-Qt, Thunar, Nautilus, Dolphin),
+  expande `~` en la ruta (antes una carpeta con `~` creaba una carpeta
+  literal «~/…» y nada se abría) y avisa en el registro si nada funciona
 - **El buscador se colapsa (nuevo en la v2.27)**: botón «Ocultar buscador»
   arriba a la derecha (junto a Opciones) esconde el grupo entero para una
   ventana más compacta; pasa a «Mostrar buscador» y lo vuelve a abrir. El

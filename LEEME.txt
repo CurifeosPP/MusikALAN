@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.27  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.28  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -14,6 +14,32 @@ de canciones en YouTube Music,
 desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.28: la búsqueda vuela, ya no bloquea ningún botón, abrir
+la carpeta funciona en Linux y mantener el clic 3 s abre la canción
+en tu navegador.
+  · Búsqueda MUCHO más rápida: ahora va por la API interna de YouTube
+    Music (la misma que usa la propia web de music.youtube.com): una
+    sola petición de ~1 segundo. Antes se extraía la página web de
+    Music con yt-dlp y tardaba de 10 a 30 segundos. Si la ruta rápida
+    no responde, se usan como respaldo la vía web de Music y, si no
+    hay nada, YouTube normal (ytsearch), igual que antes.
+  · Buscar ya NO bloquea los botones: cada tarea solo desactiva SUS
+    botones (mientras busca, puedes descargar, comprobar la carpeta,
+    abrirla, cambiarla y abrir Opciones). Arreglado el fallo que dejaba
+    TODO muerto tras la primera búsqueda (la búsqueda nunca avisaba de
+    que terminó, y descargar/comprobar/abrir/cambiar/opciones quedaban
+    bloqueados hasta reiniciar).
+  · Linux: «Abrir carpeta» arreglado. Antes solo probaba xdg-open y si
+    fallaba (sin GVfs, sin gestor asociado...) no hacía NADA y ni
+    avisaba. Ahora prueba varios visores por orden (xdg-open, gio,
+    kde-open, PCManFM-Qt, Thunar, Nautilus, Dolphin), expande ~ en la
+    ruta y, si no puede abrir nada, lo dice en el registro.
+  · MANTÉN el clic izquierdo 3 segundos sobre una canción de los
+    resultados y su URL se abre en tu navegador predeterminado (con
+    cuenta atrás en la barra de estado: «se abre en 3… 2… 1»; al soltar
+    antes de tiempo se cancela; el doble clic sigue poniendo la URL
+    en el campo de arriba).
 
 Novedades v2.27: la búsqueda va en **YouTube Music**, el buscador se
 **colapsa y vuelve a mostrarse**, y **Alans Touch es el tema por
