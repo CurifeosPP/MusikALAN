@@ -99,7 +99,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
 from urllib.request import Request, urlopen
 
-APP_V = '2.28'
+APP_V = '2.29'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -183,7 +183,8 @@ AJUSTES_DEFECTO = {
     'formato': 'AAC',
     'calidad': '128k',
     'embeber': True,
-    'cookies': '',    # v2.9: navegador cuyas cookies usar si YouTube bloquea
+    'cookies': '',    # v2.9: navegador para cookies; desplegable retirado
+                      # en v2.29, pero si quedó guardado se sigue usando
     'buscador_oculto': False,  # v2.27: grupo «Buscar canciones» colapsado
 }
 
@@ -499,35 +500,51 @@ def _buscar_ytm_rapida(q, limite=12, timeout=8):
     UNA sola peticion POST de ~0,5 s — frente a los 10-30 s de la via
     anterior (yt-dlp extrayendo la pagina web de resultados, con su
     verificacion anti-bot) — y sin yt-dlp, sin cookies y sin JS.
+    Con el filtro oficial de CANCIONES (params EgIQAQ==) la respuesta
+    trae solo la lista de canciones de Music, no videos sueltos.
     Devuelve la misma lista de dicts que _items_de_busqueda; si la API
     cambia o no responde lanza excepcion y el llamador usa la via
     lenta como respaldo. El canal sale del run que enlaza al canal y
     la duracion de los VIDEOS viene al final del subtitulo («Artista •
     96 M de visualizaciones • 4:33»); en las CANCIONES Music no la da:
-    la fila la muestra con «—»."""
-    cuerpo = json.dumps({
-        'context': {'client': {
-            'clientName': 'WEB_REMIX',
-            'clientVersion': '1.20240401.01.00',
-            'hl': 'es', 'gl': 'US',
-        }},
-        'query': str(q),
-        'params': 'EgIQAQ==',  # filtro oficial «Canciones» de Music
-    }).encode('utf-8')
-    peticion = Request(
-        'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
-        data=cuerpo,
-        headers={
-            'Content-Type': 'application/json',
-            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) '
-                          'Gecko/20100101 Firefox/128.0',
-            'X-YouTube-Client-Name': '67',
-            'X-YouTube-Client-Version': '1.20240401.01.00',
-            'Origin': 'https://music.youtube.com',
-            'Referer': 'https://music.youtube.com/',
-        })
-    with urlopen(peticion, timeout=timeout) as r:
-        d = json.loads(r.read().decode('utf-8'))
+    la fila la muestra con «—».
+    v2.29: si la primera version de cliente falla o no trae nada,
+    reintenta con una segunda version antes de rendirse."""
+    d = None
+    ultimo_error = None
+    for cver in ('1.20240401.01.00', '1.20241202.01.00'):
+        cuerpo = json.dumps({
+            'context': {'client': {
+                'clientName': 'WEB_REMIX',
+                'clientVersion': cver,
+                'hl': 'es', 'gl': 'US',
+            }},
+            'query': str(q),
+            'params': 'EgIQAQ==',  # filtro oficial «Canciones» de Music
+        }).encode('utf-8')
+        peticion = Request(
+            'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
+            data=cuerpo,
+            headers={
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) '
+                              'Gecko/20100101 Firefox/128.0',
+                'X-YouTube-Client-Name': '67',
+                'X-YouTube-Client-Version': cver,
+                'Origin': 'https://music.youtube.com',
+                'Referer': 'https://music.youtube.com/',
+            })
+        try:
+            with urlopen(peticion, timeout=timeout) as r:
+                d = json.loads(r.read().decode('utf-8'))
+            if d:
+                break
+        except Exception as e:
+            ultimo_error = e
+            d = None
+    if not d:
+        raise (ultimo_error if ultimo_error is not None
+               else RuntimeError('YouTube Music no devolvio datos'))
 
     filas = []
 
@@ -977,10 +994,10 @@ def reintento_calidad(self, url, clave, calidad_arg, embeber, destino,
             if _es_bloqueo_bot(str(e)):
                 log('El reintento chocó con la verificación anti-bot de '
                     'YouTube. Se conserva la descarga anterior.', 'aviso')
-                log('Consejo: en «Si YouTube bloquea:» elige Usar '
-                    'cookies de tu navegador y vuelve a descargar: con '
-                    'tu sesión abierta suele dar la calidad buena.',
-                    'gris')
+                log('Consejo: espera unos minutos y vuelve a '
+                    'descargar, o prueba con otra red (el wifi de '
+                    'casa): con la red limpia suele salir la calidad '
+                    'buena.', 'gris')
             else:
                 log('El reintento falló: '
                     + str(self._msg_error(e))[:120], 'aviso')
@@ -1032,9 +1049,10 @@ def reintento_calidad(self, url, clave, calidad_arg, embeber, destino,
 #   2) Si aun así YouTube insiste, la descarga se reintenta UNA vez sola
 #      con el combo 2 (android_vr/android/ios, sin clientes web) tras una
 #      pequeña pausa para dejar enfriar el 429.
-#   3) Última línea: el desplegable "Si YouTube bloquea:" permite usar las
-#      COOKIES del navegador del usuario (con sesión abierta YouTube no
-#      pide verificación). Es la vía oficial recomendada por yt-dlp.
+#   3) Última línea (v2.29): el desplegable de cookies se RETIRÓ de la
+#      ventana; si en ajustes.json quedó un navegador de una configuración
+#      anterior, sus COOKIES se usan igualmente aquí en silencio (con
+#      sesión abierta YouTube no pide verificación).
 COMBOS_ANTI_BOT = (
     ('android', 'ios', 'mweb'),
     ('android_vr', 'android', 'ios'),
@@ -2239,7 +2257,9 @@ TEMAS = {
         log='#141518', log_txt='#cfd3d7', acento='#4f9cf9',
         ok='#7ec97f', error='#e57373', aviso='#d8b64a', trough='#26282c',
         placeholder='#777c82', panel='#26282c', seleccion='#3a5f8f',
-        cinta=None, mono=False),
+        cinta=None, mono=False,
+        # v2.29: barra del «mantener clic 3 s» (blanco en Oscuro)
+        barra_hold='#ffffff'),
     'Claro': dict(
         fondo='#f2f3f5', campo='#ffffff', campo_borde='#c4c8cd',
         texto='#24272a', texto2='#6a7076',
@@ -2247,7 +2267,9 @@ TEMAS = {
         log='#ffffff', log_txt='#2b2e31', acento='#1a66d6',
         ok='#1e7e34', error='#c62828', aviso='#9a6700', trough='#dfe1e4',
         placeholder='#9aa0a6', panel='#e3e5e8', seleccion='#bcd2f0',
-        cinta=None, mono=False),
+        cinta=None, mono=False,
+        # v2.29: barra del «mantener clic 3 s» (negro en Claro)
+        barra_hold='#000000'),
     # v2.26: paleta CRT/PS1 de TheSwordLauncher
     # (curifeospp.github.io/TheSwordLauncher): negro puro, paneles casi
     # negros, acento rojo y tipografia monoespaciada. En la v2.27 los
@@ -2255,13 +2277,16 @@ TEMAS = {
     # #d2d2d2, placeholder #666666 -> #999999, bordes #2a2a2a ->
     # #383838) para que se lean bien sobre el fondo negro.
     'Alans Touch': dict(
-        fondo='#000000', campo='#080808', campo_borde='#383838',
+        fondo='#000000', campo='#080808', campo_borde='#cc3344',
         texto='#f0f0f0', texto2='#c9c9c9',
         boton='#1a1a1a', boton_act='#333333', boton_txt='#f0f0f0',
         log='#0a0a0a', log_txt='#d2d2d2', acento='#cc3344',
         ok='#8fd694', error='#e05566', aviso='#e0c25c', trough='#0d0d0d',
         placeholder='#999999', panel='#0d0d0d', seleccion='#cc3344',
-        cinta='#cc3344', mono=True),
+        cinta='#cc3344', mono=True,
+        # v2.29: contornos ROJOS (botones y marcos de los grupos) y barra
+        # del «mantener clic 3 s», todo en el rojo del tema
+        contorno='#cc3344', barra_hold='#cc3344'),
 }
 
 PLACEHOLDER_URL = 'https://www.youtube.com/watch?v=...'
@@ -2303,7 +2328,13 @@ if TK_OK:
             self._hold_iid = None
             self._hold_url = ''
             self._hold_titulo = ''
-            self._hold_seg = 0
+            # v2.29: barra de progreso sobre la fila pulsada (negro en
+            # Claro, blanco en Oscuro, rojo en Alans Touch)
+            self._hold_bar = None
+            self._hold_ms = 0
+            self._hold_bar_w = None
+            self._hold_ini = 0.0
+            self._hold_quedan_ult = None
             self._familia_mono_fam = self._familia_mono()
 
             self._estilo = ttk.Style(self)
@@ -2400,6 +2431,11 @@ if TK_OK:
             self._wg = {}         # referencias para el tema
             self._btns = []       # botones planos (para hover/tema)
             self._reg_f = []      # widgets con fuente (para cambiar tema)
+            # v2.29: contorno por defecto del sistema para los botones
+            # (en X11 es un anillo claro #d9d9d9); Alans Touch lo cambia a
+            # rojo y los otros temas lo RESTAURAN a estos valores
+            self._btn_ht_base = None
+            self._btn_hb_base = None
             marco = tk.Frame(self)
             marco.pack(fill='both', expand=True, padx=10, pady=8)
             self._wg['marco'] = marco
@@ -2563,20 +2599,6 @@ if TK_OK:
                 relief='flat', highlightthickness=0, bd=0)
             self.chk_embeber.grid(row=3, column=0, columnspan=2,
                                   sticky='ew', padx=8, pady=(2, 6))
-            # v2.9: vía anti-bloqueo (cookies del navegador si YouTube
-            # pide verificación)
-            self._wg['lbl_cookies'] = tk.Label(
-                gf, text='Si YouTube bloquea:', font=FUENTE_UI)
-            self._wg['lbl_cookies'].grid(row=4, column=0, sticky='w',
-                                         padx=8, pady=5)
-            self.cmb_cookies = ttk.Combobox(
-                gf, values=(['Automático (recomendado)']
-                            + ['Usar cookies de ' + n.capitalize()
-                               for n in NAVEGADORES_COOKIES]),
-                state='readonly', font=FUENTE_UI, style='gx.TCombobox')
-            self.cmb_cookies.grid(row=4, column=1, sticky='ew',
-                                  padx=8, pady=5, ipady=2)
-            self.cmb_cookies.set('Automático (recomendado)')
 
             # --- grupo: estimación ----------------------------------------
             ge = tk.LabelFrame(marco, text='Estimación', font=FUENTE_UI,
@@ -2633,16 +2655,13 @@ if TK_OK:
                 fmt = 'AAC'
             self.cmb_formato.set(FORMATOS[fmt]['texto'])
             self._recargar_calidades(fmt, AJUSTES.get('calidad'))
-            cookies = str(AJUSTES.get('cookies', '') or '').strip().lower()
-            if cookies in NAVEGADORES_COOKIES:
-                self.cmb_cookies.set('Usar cookies de '
-                                     + cookies.capitalize())
-            else:
-                self.cmb_cookies.set('Automático (recomendado)')
+            # v2.29: QUITADO el desplegable de cookies (si en ajustes.json
+            # quedó un navegador guardado de versiones anteriores,
+            # _anti_bot lo sigue usando en silencio)
             # registrar combobox ttk (el inventario de fuentes los salta)
             self._reg_f += [(w, 'ui') for w in
                             (self.cmb_tema, self.cmb_formato,
-                             self.cmb_calidad, self.cmb_cookies)]
+                             self.cmb_calidad)]
             # v2.26: inventario de fuentes de la ventana principal
             self._registrar_fuentes()
             # v2.27: recuperar el estado guardado del buscador
@@ -2658,6 +2677,9 @@ if TK_OK:
                           activeforeground='#ffffff', takefocus=0)
             if width:
                 b.configure(width=width)
+            if self._btn_ht_base is None:
+                self._btn_ht_base = b.cget('highlightthickness')
+                self._btn_hb_base = b.cget('highlightbackground')
             b.bind('<Enter>', lambda e, w=b: w.configure(
                 bg=TEMAS[self._tema_actual]['boton_act']))
             b.bind('<Leave>', lambda e, w=b: w.configure(
@@ -2777,12 +2799,14 @@ if TK_OK:
                           'Buscando en YouTube Music...', 'busqueda')
 
         def _hilo_buscar(self, cfg):
-            """v2.28: busca CANCIONES en YouTube Music. Ruta RAPIDA por
-            la API interna (InnerTube): una peticion, ~1 s (antes iban
-            10-30 s porque yt-dlp extraia la pagina web de Music). Si
-            la ruta rapida no responde, respaldo por la pagina web de
-            Music con yt-dlp y, si tampoco hay nada, reintenta en
-            YouTube (ytsearch) para no dejar al usuario sin resultados.
+            """v2.29: busca CANCIONES en YouTube Music y SOLO ahí. Cadena:
+            1) ruta rápida por la API interna (InnerTube: una petición,
+            ~1 s); 2) si no responde, la vía web de Music con yt-dlp y
+            el filtro oficial de canciones; 3) si tampoco, la página de
+            Music sin filtro. NUNCA se busca ya en YouTube genérico: la
+            v2.28 hacía un último respaldo ytsearch que devolvía videos
+            cualquiera cuando Music fallaba, y el usuario quiere SOLO
+            YouTube Music (prefiere un error y reintentar).
             IMPORTANTE: SIEMPRE termina poniendo ('fin','busqueda',...)
             en la cola (v2.27 no lo ponia y los botones quedaban
             bloqueados para siempre tras la primera busqueda)."""
@@ -2809,40 +2833,41 @@ if TK_OK:
                         + self._msg_error(e)[:90]
                         + '); pruebo por la vía web...', 'aviso')
                 if not items and YT_DLP is not None:
-                    try:
-                        url_m = ('https://music.youtube.com/search?q='
-                                 + quote_plus(q)
-                                 + '&sp=' + SP_CANCIONES_YTM)
-                        with YT_DLP.YoutubeDL(o) as ydl:
-                            info = ydl.extract_info(url_m, download=False)
-                        items = _items_de_busqueda(info)
-                    except Exception as e:
-                        log('YouTube Music no respondió ('
-                            + self._msg_error(e)[:90] + ').', 'aviso')
+                    # vía web de Music: primero con el filtro oficial de
+                    # canciones y, si nada, la página de Music entera
+                    for sp, etiqueta in ((SP_CANCIONES_YTM, 'canciones'),
+                                         (None, 'sin filtro')):
+                        try:
+                            url_m = ('https://music.youtube.com/search?q='
+                                     + quote_plus(q))
+                            if sp:
+                                url_m += '&sp=' + sp
+                            with YT_DLP.YoutubeDL(o) as ydl:
+                                info = ydl.extract_info(url_m,
+                                                        download=False)
+                            items = _items_de_busqueda(info)
+                        except Exception as e:
+                            log('YouTube Music (' + etiqueta
+                                + ') no respondió ('
+                                + self._msg_error(e)[:90] + ').', 'aviso')
+                        if items:
+                            break
                     if items and any(not it['canal'] for it in items):
                         # v2.27: rellenar el canal que la búsqueda plana
                         # de Music no trae (oembed público, en paralelo,
                         # best-effort; la ruta rápida ya trae el canal)
                         _completar_canales(items[:12])
-                if not items and YT_DLP is not None:
-                    try:
-                        log('Pruebo la búsqueda en YouTube...', 'gris')
-                        with YT_DLP.YoutubeDL(o) as ydl:
-                            info = ydl.extract_info('ytsearch12:' + q,
-                                                    download=False)
-                        items = _items_de_busqueda(info)
-                    except Exception as e:
-                        log('La búsqueda falló: ' + self._msg_error(e),
-                            'error')
-                        if _es_bloqueo_bot(str(e)):
-                            log('YouTube pidió verificación a la '
-                                'búsqueda: en «Si YouTube bloquea:» '
-                                'elige Usar cookies de tu navegador y '
-                                'reintenta.', 'gris')
-                elif not items:
-                    log('Sin respaldo: yt-dlp no está instalado (solo '
-                        'descargas). Ejecuta el instalador si quieres '
-                        'también el respaldo por la vía web.', 'gris')
+                if not items:
+                    if YT_DLP is None:
+                        log('No se pudo buscar en YouTube Music y yt-dlp '
+                            'no está instalado para la vía web. Ejecuta '
+                            'el instalador si quieres también ese '
+                            'respaldo.', 'error')
+                    else:
+                        log('No se pudo buscar en YouTube Music ahora '
+                            'mismo. Revisa tu conexión y vuelve a '
+                            'intentarlo (MusikALAN no busca fuera de '
+                            'YouTube Music).', 'error')
                 cola.put(('resultados', items[:12], q))
             except Exception as e:  # nada debe dejar la UI colgada
                 try:
@@ -2947,18 +2972,73 @@ if TK_OK:
             self._hold_iid = iid
             self._hold_url = url
             self._hold_titulo = str(it.get('titulo') or '')
-            self._hold_seg = 3
+            self._hold_ms = 0
+            # v2.29: el objetivo de 3 s se mide en RELOJ REAL (monotónico):
+            # si la interfaz va cargada y los tics llegan tarde, la barra
+            # se dibuja según el tiempo realmente pasado y la canción se
+            # abre a los 3 s de verdad, no a los 60 tics
+            self._hold_ini = time.monotonic()
+            self._hold_quedan_ult = None
             self._hold_activo = True
-            self._hold_after = self.after(1000, self._mantener_tic)
+            # v2.29: barra de progreso ENCIMA de la fila pulsada, del
+            # color del tema (negro claro / blanco oscuro / rojo Alans),
+            # que crece hasta el ancho de la fila en los 3 s
+            self._hold_bar_w = None
+            try:
+                bbox = self.trv_busq.bbox(iid)  # (x, y, ancho, alto)
+            except Exception:
+                bbox = None
+            if bbox and len(bbox) == 4:
+                self._hold_bar_w = int(bbox[2])
+                # justo ENCIMA de la fila (borde superior): así el color
+                # del tema contrasta con el fondo en los tres temas (en
+                # Alans Touch la fila seleccionada ya es roja y una barra
+                # superpuesta se camuflaría)
+                self._mostrar_barra(int(bbox[1]) - 4)
+            self._hold_after = self.after(50, self._mantener_tic)
+
+        def _color_barra_hold(self):
+            """Color de la barra del «mantener clic» según el tema."""
+            t = TEMAS[self._tema_actual]
+            return t.get('barra_hold') or t['acento']
+
+        def _mostrar_barra(self, y):
+            """Coloca la barra (a 0 px de ancho) sobre el borde superior
+            de la fila pulsada."""
+            if self._hold_bar is None:
+                self._hold_bar = tk.Canvas(self.trv_busq, highlightthickness=0,
+                                           bd=0)
+            try:
+                self._hold_bar.configure(bg=self._color_barra_hold())
+                self._hold_bar.place(x=0, y=max(0, y), width=0, height=4)
+            except Exception:
+                self._hold_bar = None
+
+        def _ocultar_barra(self):
+            if self._hold_bar is not None:
+                try:
+                    self._hold_bar.place_forget()
+                except Exception:
+                    pass
 
         def _mantener_tic(self):
-            """Un tic por segundo mientras el click sigue pulsado."""
+            """Un tic cada 50 ms mientras el clic sigue pulsado: la barra
+            crece sobre la fila y al llegar a los 3 s (medidos en reloj
+            real, no en número de tics) se abre la URL."""
             self._hold_after = None
             if not self._hold_activo:
                 return
-            self._hold_seg -= 1
-            if self._hold_seg <= 0:
+            self._hold_ms = int((time.monotonic() - self._hold_ini) * 1000)
+            if self._hold_bar is not None and self._hold_bar_w:
+                try:
+                    ancho = int(self._hold_bar_w *
+                                min(1.0, self._hold_ms / 3000.0))
+                    self._hold_bar.place(width=ancho, height=4)
+                except Exception:
+                    pass
+            if self._hold_ms >= 3000:
                 self._hold_activo = False
+                self._ocultar_barra()
                 try:
                     webbrowser.open_new_tab(self._hold_url)
                 except Exception as ex:
@@ -2970,10 +3050,13 @@ if TK_OK:
                 self._log('Abierta en tu navegador: ' + self._hold_titulo,
                           'ok')
                 return
-            self.lbl_estado.configure(
-                text='Sigue pulsando... se abre en el navegador en '
-                     + str(self._hold_seg) + ' s')
-            self._hold_after = self.after(1000, self._mantener_tic)
+            quedan = max(1, (3000 - self._hold_ms + 999) // 1000)
+            if quedan != self._hold_quedan_ult:
+                self._hold_quedan_ult = quedan
+                self.lbl_estado.configure(
+                    text='Sigue pulsando... se abre en el navegador en '
+                         + str(quedan) + ' s')
+            self._hold_after = self.after(50, self._mantener_tic)
 
         def _cancelar_mantener(self):
             if self._hold_after is not None:
@@ -2986,6 +3069,9 @@ if TK_OK:
                 if not self._ocupado:
                     self.lbl_estado.configure(text='Listo.')
             self._hold_activo = False
+            self._ocultar_barra()   # v2.29: quitar la barra
+            self._hold_ms = 0
+            self._hold_quedan_ult = None
 
         def _on_release_res(self, _e=None):
             self._cancelar_mantener()
@@ -3010,6 +3096,16 @@ if TK_OK:
                 w[nombre].configure(bg=t['fondo'])
             for lf in (w['gu'], w['gf'], w['ge'], w['gb']):
                 lf.configure(bg=t['fondo'], fg=t['texto2'])
+                # v2.29: contorno de los grupos. En Alans Touch RED (anillo
+                # highlight en vez del borde «solid» del sistema, que sale
+                # claro); en Claro/Oscuro, el borde «solid» de siempre.
+                contorno = t.get('contorno')
+                if contorno:
+                    lf.configure(relief='flat', bd=0, highlightthickness=1,
+                                 highlightbackground=contorno,
+                                 highlightcolor=contorno)
+                else:
+                    lf.configure(relief='solid', bd=1, highlightthickness=0)
             for nombre in ('lbl_tema', 'lbl_fmt', 'lbl_cal', 'lbl_car'):
                 w[nombre].configure(bg=t['fondo'], fg=t['texto'])
             self.lbl_busq.configure(bg=t['fondo'], fg=t['texto2'])
@@ -3036,10 +3132,27 @@ if TK_OK:
             self.chk_embeber.configure(
                 bg=t['fondo'], fg=t['texto'], activebackground=t['fondo'],
                 activeforeground=t['texto'], selectcolor=t['campo'])
+            contorno = t.get('contorno')
             for b in self._btns:
                 b.configure(bg=t['boton'], fg=t['boton_txt'],
                             activebackground=t['boton_act'],
                             activeforeground=t['boton_txt'])
+                # v2.29: contorno ROJO de los botones en Alans Touch (el
+                # anillo por defecto del sistema sale blanco/gris claro
+                # sobre el fondo negro); en los otros temas se restaura
+                # el contorno original del sistema
+                try:
+                    if contorno:
+                        b.configure(highlightthickness=1,
+                                    highlightbackground=contorno,
+                                    highlightcolor=contorno)
+                    else:
+                        b.configure(
+                            highlightthickness=self._btn_ht_base or 0,
+                            highlightbackground=self._btn_hb_base
+                            or t['fondo'])
+                except Exception:
+                    pass
             # v2.26/27: cinta roja superior solo en Alans Touch (fila 0
             # del grid, todo el ancho; grid_remove y grid() recuerdan la
             # posición al cambiar de tema)
@@ -3199,10 +3312,6 @@ if TK_OK:
             AJUSTES['calidad'] = self.cmb_calidad.get()
             AJUSTES['embeber'] = bool(self.var_embeber.get())
             AJUSTES['destino'] = self.ent_carpeta.get().strip()
-            val = self.cmb_cookies.get()
-            AJUSTES['cookies'] = ('' if val.startswith('Automático') else
-                                  val.replace('Usar cookies de ', '')
-                                  .strip().lower())
             guardar_ajustes()
 
         def _on_carpeta_escrita(self, _e=None):
@@ -3986,11 +4095,6 @@ if TK_OK:
                     log('Qué hacer: busca otra versión de la canción '
                         'sin restricción de edad (lyric video, radio '
                         'edit, otro canal) y descarga esa.', 'gris')
-                    log('Si tienes sesión abierta en tu navegador, '
-                        'elige «Usar cookies de ...» en «Si YouTube '
-                        'bloquea:» y vuelve a intentarlo: con tu sesión '
-                        'abierta YouTube suele dejar descargarlo.',
-                        'gris')
                     cola.put(('fin', 'descarga', False,
                               'El video tiene restricción de edad: no se '
                               'puede descargar. Busca otro video sin la '
@@ -3998,13 +4102,9 @@ if TK_OK:
                 elif clase == 'bot':
                     log('✖ YouTube pidió verificación por todas las '
                         'vías: ' + (msg_err or '')[:250], 'error')
-                    log('Solución fiable: en «Si YouTube bloquea:» '
-                        'elige Usar cookies de Firefox (o tu navegador) '
-                        'y reintenta: con tu sesión abierta YouTube no '
-                        'vuelve a pedir verificación.', 'gris')
-                    log('También suelen funcionar: esperar unos '
-                        'minutos, pulsar Ctrl+U (actualizar yt-dlp) o '
-                        'probar con otra red (el wifi de casa).', 'gris')
+                    log('Suelen funcionar: esperar unos minutos, pulsar '
+                        'Ctrl+U (actualizar yt-dlp) o probar con otra '
+                        'red (el wifi de casa).', 'gris')
                     cola.put(('fin', 'descarga', False,
                               'No se pudo completar la descarga '
                               '(verificación de YouTube). Revisa el '
@@ -4038,15 +4138,9 @@ if TK_OK:
                                 _ANTI_BOT['combo'] = 0
                         log('✖ YouTube sigue pidiendo verificación: '
                             + msg, 'error')
-                        log('Solución fiable: en «Si YouTube bloquea:» '
-                            'elige Usar cookies de Firefox (o tu '
-                            'navegador) y reintenta: con tu sesión '
-                            'abierta YouTube no vuelve a pedir '
-                            'verificación.', 'gris')
-                        log('También suelen funcionar: esperar unos '
-                            'minutos, pulsar Ctrl+U (actualizar yt-dlp) '
-                            'o probar con otra red (el wifi de casa).',
-                            'gris')
+                        log('Suelen funcionar: esperar unos minutos, '
+                            'pulsar Ctrl+U (actualizar yt-dlp) o probar '
+                            'con otra red (el wifi de casa).', 'gris')
                     else:
                         log('✖ No se pudo descargar: ' + msg, 'error')
                         log('Consejos: revisa la URL y tu conexión; si '

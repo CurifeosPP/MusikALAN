@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.28  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.29  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -14,6 +14,33 @@ de canciones en YouTube Music,
 desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.29: contornos ROJOS en Alans Touch, barra de progreso al
+mantener el clic, búsqueda SOLO de YouTube Music y fuera el desplegable
+de cookies.
+  · Alans Touch: los CONTORNOS (botones, campos de texto y marcos de
+    los grupos) ahora son ROJOS, como la cinta superior y el acento del
+    tema (antes salían blancos sobre el fondo negro). Claro y Oscuro
+    quedan como estaban.
+  · Al MANTENER el clic izquierdo 3 s sobre una canción de los
+    resultados, se ve ahora una BARRA de progreso ENCIMA de la fila
+    elegida, del color del tema (negro en Claro, blanco en Oscuro y
+    rojo en Alans Touch), que crece hasta llenar la fila justo cuando
+    se abre el navegador; al soltar antes de tiempo se quita y se
+    cancela.
+  · La búsqueda ya es SOLO de YouTube Music: se quitó el último
+    respaldo que buscaba en YouTube normal (ytsearch) y traía videos
+    cualquiera cuando Music fallaba. Ahora, si Music no responde, se
+    avisa en el registro y NO hay resultados ajenos: la cadena es la
+    ruta rápida de la API interna de Music (con reintento con una
+    segunda versión de cliente), la vía web de Music con el filtro
+    oficial de canciones y, como último intento, la página de Music
+    entera.
+  · Se quitó de la ventana el desplegable «Si YouTube bloquea:» (y sus
+    consejos del registro). Si lo habías configurado antes (cookies de
+    Firefox, Chrome, Edge, Brave, Opera o Vivaldi), la app sigue
+    usándolas en silencio; la defensa anti-verificación interna
+    (clientes móviles + reintento por otra vía) no cambia.
 
 Novedades v2.28: la búsqueda vuela, ya no bloquea ningún botón, abrir
 la carpeta funciona en Linux y mantener el clic 3 s abre la canción
@@ -76,8 +103,9 @@ Novedades v2.26: **BUSCADOR de canciones integrado** y **tema nuevo
     etiquetas, igual que pegando la URL).
   · «Poner en la URL» (o doble clic en un resultado) llena el campo de
     URL con esa canción, por si quieres estimar el tamaño antes.
-  · La búsqueda usa el mismo motor de yt-dlp que las descargas, con el
-    mismo salvavidas de cookies si YouTube pide verificación.
+  · La búsqueda baja por las mismas vías anti-verificación que las
+    descargas (ruta rápida de la API de Music y, de reserva, la vía
+    web con yt-dlp).
   · TRES temas en el desplegable «Tema:» (arriba a la izquierda), que se
     guarda en ajustes.json:
       - Claro y Oscuro, los de siempre.
@@ -252,10 +280,9 @@ interna alternativa (android_vr). Solo da el fallo por definitivo cuando
 ha probado todas. Y si el video tiene RESTRICCIÓN DE EDAD (como el caso
 «Video con restricción de edad» de YouTube), no reintentan en balde: la
 app avisa con claridad que no puede bajarlo —no es un fallo de la app,
-YouTube no deja verlo sin sesión abierta—, sugiere buscar otra versión
-del video sin la restricción (lyric, radio edit, otro canal) y recuerda
-que con «Usar cookies de tu navegador» (sesión abierta) suele dejarse
-descargar. En playlists, la canción restringida se salta con su aviso y
+YouTube no deja verlo sin sesión abierta— y sugiere buscar otra versión
+del video sin la restricción (lyric, radio edit, otro canal). En
+playlists, la canción restringida se salta con su aviso y
 el resto de la lista sigue.
 
 Novedades v2.14: reintento de calidad. Si una canción se descargó con una
@@ -317,11 +344,12 @@ y no deja descargar. Ahora la app se defiende en tres capas: (1) las
 descargas se piden con los clientes de las apps móviles (android/ios),
 que ese chequeo no los afecta en la mayoría de las redes; (2) si aun
 así YouTube insiste, la descarga se reintenta sola una vez por otra
-vía interna; y (3) si la red está marcada, un desplegable nuevo
-«Si YouTube bloquea:» permite usar las cookies de tu navegador
-(Firefox, Chrome, Edge, Brave, Opera o Vivaldi): con tu sesión abierta
-YouTube deja de pedir verificación. Es la solución oficial y la que
-siempre funciona.
+vía interna; y (3) un desplegable «Si YouTube bloquea:» (creado en la
+v2.9) permitía usar las cookies de tu navegador (Firefox, Chrome, Edge,
+Brave, Opera o Vivaldi): con tu sesión abierta YouTube dejaba de pedir
+verificación. ESE DESPLEGABLE SE RETIRÓ en la v2.29 para dejar la
+ventana más limpia; si lo llegaste a configurar, la app sigue usando
+esas cookies en silencio.
 
 Novedades v2.8: el AAC (.m4a) por fin muestra artista y álbum en el
 reproductor. El archivo YA estaba bien etiquetado (v2.7), pero FFmpeg

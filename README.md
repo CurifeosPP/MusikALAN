@@ -1,4 +1,4 @@
-# MusikALAN v2.28 — Descargador de Música para YouTube
+# MusikALAN v2.29 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -10,11 +10,24 @@ descargas.
 
 ## Características
 
+- **Novedades v2.29**: en «Alans Touch» los **contornos son ROJOS** (botones,
+  campos y marcos de los grupos; antes salían blancos sobre el negro); al
+  **mantener el clic 3 s** sobre un resultado **crece una barra del color
+  del tema sobre la fila** (negro en Claro, blanco en Oscuro, rojo en Alans
+  Touch); la **búsqueda es SOLO de YouTube Music** — se quitó el último
+  respaldo que buscaba en YouTube genérico (si Music no responde se avisa
+  y no se devuelven videos ajenos), la vía rápida de Music reintenta con
+  una segunda versión de cliente y la vía web de Music prueba primero el
+  filtro de canciones y luego la página de Music entera; y se quitó el
+  desplegable «Si YouTube bloquea:» de la ventana (si lo habías configurado
+  antes, sus cookies se siguen usando en silencio)
+
 - Interfaz gráfica (Tkinter) con **tres temas: Claro / Oscuro / Alans Touch**
   («Alans Touch» es el **tema por defecto desde la v2.27** e imita el estilo
   CRT/PS1 de [TheSwordLauncher](https://curifeospp.github.io/TheSwordLauncher/):
   negro puro, acento rojo y tipografía monoespaciada; desde la v2.27 sus
   grises están aclarados (#c9c9c9/#d2d2d2) para leerse bien sobre el negro;
+  desde la v2.29 sus **contornos (botones, campos y marcos) son rojos**;
   el cambio de tema se aplica al instante y se guarda en `ajustes.json`)
 - **Buscador de canciones en YouTube Music (nuevo en la v2.26, mejorado en
   la v2.27 y volando desde la v2.28)**: grupo «Buscar canciones en YouTube
@@ -24,15 +37,19 @@ descargas.
   de YouTube Music** (la misma que usa la web de music.youtube.com): **una
   sola petición de ~1 segundo** (antes se extraía la página web de Music con
   yt-dlp y tardaba de 10 a 30 s), con el filtro oficial de canciones (sin
-  listas ni álbumes colados); si la ruta rápida no responde, respaldo por la
-  vía web de Music y, si no hay nada, reintenta solo en YouTube; la tabla
+  listas ni álbumes colados); si la ruta rápida no responde, respaldo por
+  la vía web de Music (filtro de canciones y luego la página de Music
+  entera) — **jamás se busca fuera de YouTube Music** (v2.29: se quitó el
+  respaldo que tiraba de YouTube genérico y traía videos cualquiera); la
+  tabla
   muestra hasta 12 resultados con título, canal y duración; elige una o
   varias (Ctrl+clic) y pulsa «Descargar seleccionadas» para bajarlas en
   cola. Doble clic en un resultado lo pone en el campo de URL por si
   quieres estimar antes. **Mantén el clic izquierdo 3 s sobre un resultado
-  y su URL se abre en tu navegador predeterminado** (cuenta atrás en la
-  barra de estado; al soltar antes de tiempo se cancela). Usa yt-dlp y las
-  mismas cookies de reserva que las descargas
+  y su URL se abre en tu navegador predeterminado** (v2.29: mientras
+  mantienes, una **barra del color del tema crece sobre la fila** —negro
+  en Claro, blanco en Oscuro, rojo en Alans Touch—; al soltar antes de
+  tiempo se cancela)
 - **Cada tarea solo desactiva SUS botones (arreglado en la v2.28)**: buscar
   ya no deja muertos descargar/comprobar la carpeta/abrir/cambiar/opciones;
   antes cualquier tarea desactivaba TODO el panel y, peor, la búsqueda
@@ -99,11 +116,10 @@ descargas.
   el M4A queda etiquetado como siempre)
 - **Anti-bloqueo de YouTube (v2.9)**: ante "Sign in to confirm you're not
   a bot" o HTTP 429 (wifi compartido, VPN o muchas descargas seguidas), la
-  app descarga por los clientes de las apps móviles (android/ios/mweb),
-  reintenta sola una vez por otra vía interna y ofrece un desplegable
-  «Si YouTube bloquea:» para usar las **cookies del navegador** (Firefox,
-  Chrome, Edge, Brave, Opera o Vivaldi) — la vía oficial que desbloquea
-  cualquier red con la sesión abierta
+  app descarga por los clientes de las apps móviles (android/ios/mweb) y
+  reintenta sola una vez por otra vía interna (el desplegable «Si YouTube
+  bloquea:» se retiró en la v2.29; si en `ajustes.json` quedó un navegador
+  configurado de antes, sus cookies se siguen usando en silencio)
 - **Estimación de tamaño** antes de descargar (por duración del video)
 - **Comprobador de calidad de carpeta** con ffprobe: lista bitrate, duración y
   tamaño de cada archivo y marca los de bitrate bajo
@@ -119,8 +135,8 @@ descargas.
   descarga falla, se reintenta sola por 3 vías (clásica v2.8 → móviles
   android/ios → alternativa android_vr), siempre pidiendo la calidad
   seleccionada. Si el video tiene restricción de edad, avisa con claridad
-  (no es un fallo de la app), sugiere buscar otra versión sin restricción
-  y recuerda el truco de las cookies; en playlists esa canción se salta y
+  (no es un fallo de la app) y sugiere buscar otra versión sin
+  restricción; en playlists esa canción se salta y
   la lista sigue
 - **Reintento de calidad (v2.14)**: si la canción quedó con una fuente
   claramente más baja que la seleccionada (~64k de 128k), la app pregunta
