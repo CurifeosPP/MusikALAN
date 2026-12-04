@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.29  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.30  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -15,32 +15,28 @@ desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
 
-Novedades v2.29: contornos ROJOS en Alans Touch, barra de progreso al
-mantener el clic, búsqueda SOLO de YouTube Music y fuera el desplegable
-de cookies.
-  · Alans Touch: los CONTORNOS (botones, campos de texto y marcos de
-    los grupos) ahora son ROJOS, como la cinta superior y el acento del
-    tema (antes salían blancos sobre el fondo negro). Claro y Oscuro
-    quedan como estaban.
-  · Al MANTENER el clic izquierdo 3 s sobre una canción de los
-    resultados, se ve ahora una BARRA de progreso ENCIMA de la fila
-    elegida, del color del tema (negro en Claro, blanco en Oscuro y
-    rojo en Alans Touch), que crece hasta llenar la fila justo cuando
-    se abre el navegador; al soltar antes de tiempo se quita y se
-    cancela.
-  · La búsqueda ya es SOLO de YouTube Music: se quitó el último
-    respaldo que buscaba en YouTube normal (ytsearch) y traía videos
-    cualquiera cuando Music fallaba. Ahora, si Music no responde, se
-    avisa en el registro y NO hay resultados ajenos: la cadena es la
-    ruta rápida de la API interna de Music (con reintento con una
-    segunda versión de cliente), la vía web de Music con el filtro
-    oficial de canciones y, como último intento, la página de Music
-    entera.
-  · Se quitó de la ventana el desplegable «Si YouTube bloquea:» (y sus
-    consejos del registro). Si lo habías configurado antes (cookies de
-    Firefox, Chrome, Edge, Brave, Opera o Vivaldi), la app sigue
-    usándolas en silencio; la defensa anti-verificación interna
-    (clientes móviles + reintento por otra vía) no cambia.
+Novedades v2.30: la búsqueda vuelve a ser EXACTAMENTE la de la v2.27
+(YouTube Music de verdad) y se RETIRAN los contornos rojos de Alans
+Touch — el usuario probó la v2.29 y no quería todo en rojo.
+  · Búsqueda = la de la v2.27, la que daba por buena: se busca en
+    music.youtube.com con el filtro oficial de CANCIONES (vía yt-dlp,
+    como entonces) y, si Music no responde o no trae nada, se reintenta
+    en YouTube (ytsearch) para no dejarte sin resultados; el canal se
+    completa con el endpoint público oembed. FUERA la ruta rápida por
+    la API interna (InnerTube) de la v2.28/29: era veloz, pero los
+    resultados no eran los mismos que los de la v2.27. Prefiere tardar
+    unos segundos más antes que ver videos que no son de Music.
+  · Alans Touch: los contornos rojos de botones, campos y marcos
+    (v2.29) se RETIRARON: los bordes vuelven a ser los de siempre
+    (grises #383838 sobre el negro). El tema conserva su acento rojo,
+    la cinta superior y la selección roja.
+  · Se MANTIENE la barra de progreso al mantener el clic izquierdo 3 s
+    sobre un resultado (v2.29): una barra del color del tema (negro en
+    Claro, blanco en Oscuro, rojo en Alans Touch) crece encima de la
+    fila elegida justo hasta que se abre el navegador; soltar antes la
+    quita y cancela.
+  · El desplegable «Si YouTube bloquea:» sigue retirado (v2.29); si lo
+    configuraste antes, esas cookies se siguen usando en silencio.
 
 Novedades v2.28: la búsqueda vuela, ya no bloquea ningún botón, abrir
 la carpeta funciona en Linux y mantener el clic 3 s abre la canción
@@ -104,8 +100,8 @@ Novedades v2.26: **BUSCADOR de canciones integrado** y **tema nuevo
   · «Poner en la URL» (o doble clic en un resultado) llena el campo de
     URL con esa canción, por si quieres estimar el tamaño antes.
   · La búsqueda baja por las mismas vías anti-verificación que las
-    descargas (ruta rápida de la API de Music y, de reserva, la vía
-    web con yt-dlp).
+    descargas (vía web de Music con su filtro de canciones y, de
+    reserva, YouTube).
   · TRES temas en el desplegable «Tema:» (arriba a la izquierda), que se
     guarda en ajustes.json:
       - Claro y Oscuro, los de siempre.

@@ -99,7 +99,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
 from urllib.request import Request, urlopen
 
-APP_V = '2.29'
+APP_V = '2.30'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -491,146 +491,6 @@ def _items_de_busqueda(info):
             canal=str(e.get('channel') or e.get('uploader') or '')[:38],
             dur=(int(dur) if isinstance(dur, (int, float))
                  and dur else None)))
-    return items
-
-
-def _buscar_ytm_rapida(q, limite=12, timeout=8):
-    """v2.28: busqueda de CANCIONES por la API interna de YouTube Music
-    (InnerTube, la misma que usa la propia web de music.youtube.com):
-    UNA sola peticion POST de ~0,5 s — frente a los 10-30 s de la via
-    anterior (yt-dlp extrayendo la pagina web de resultados, con su
-    verificacion anti-bot) — y sin yt-dlp, sin cookies y sin JS.
-    Con el filtro oficial de CANCIONES (params EgIQAQ==) la respuesta
-    trae solo la lista de canciones de Music, no videos sueltos.
-    Devuelve la misma lista de dicts que _items_de_busqueda; si la API
-    cambia o no responde lanza excepcion y el llamador usa la via
-    lenta como respaldo. El canal sale del run que enlaza al canal y
-    la duracion de los VIDEOS viene al final del subtitulo («Artista •
-    96 M de visualizaciones • 4:33»); en las CANCIONES Music no la da:
-    la fila la muestra con «—».
-    v2.29: si la primera version de cliente falla o no trae nada,
-    reintenta con una segunda version antes de rendirse."""
-    d = None
-    ultimo_error = None
-    for cver in ('1.20240401.01.00', '1.20241202.01.00'):
-        cuerpo = json.dumps({
-            'context': {'client': {
-                'clientName': 'WEB_REMIX',
-                'clientVersion': cver,
-                'hl': 'es', 'gl': 'US',
-            }},
-            'query': str(q),
-            'params': 'EgIQAQ==',  # filtro oficial «Canciones» de Music
-        }).encode('utf-8')
-        peticion = Request(
-            'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
-            data=cuerpo,
-            headers={
-                'Content-Type': 'application/json',
-                'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) '
-                              'Gecko/20100101 Firefox/128.0',
-                'X-YouTube-Client-Name': '67',
-                'X-YouTube-Client-Version': cver,
-                'Origin': 'https://music.youtube.com',
-                'Referer': 'https://music.youtube.com/',
-            })
-        try:
-            with urlopen(peticion, timeout=timeout) as r:
-                d = json.loads(r.read().decode('utf-8'))
-            if d:
-                break
-        except Exception as e:
-            ultimo_error = e
-            d = None
-    if not d:
-        raise (ultimo_error if ultimo_error is not None
-               else RuntimeError('YouTube Music no devolvio datos'))
-
-    filas = []
-
-    def coger(nodo):
-        # Recoge TODOS los musicResponsiveListItemRenderer que cuelguen
-        # de la respuesta, sea cual sea la disposicion (por secciones,
-        # por estante musicShelfRenderer o card de «mejor resultado»).
-        if isinstance(nodo, dict):
-            lr = nodo.get('musicResponsiveListItemRenderer')
-            if isinstance(lr, dict):
-                filas.append(lr)
-            for v in nodo.values():
-                coger(v)
-        elif isinstance(nodo, list):
-            for v in nodo:
-                coger(v)
-
-    coger(d.get('contents') or {})
-
-    def _runs(col):
-        fc = col.get('musicResponsiveListItemFlexColumnRenderer') or {}
-        return ((fc.get('text') or {}).get('runs')) or []
-
-    items = []
-    vistos = set()
-    for lr in filas:
-        cols = lr.get('flexColumns') or []
-        if not cols:
-            continue
-        r0 = _runs(cols[0])
-        if not r0:
-            continue
-        vid = None
-        for ep in (r0[0].get('navigationEndpoint') or {},):
-            we = ep.get('watchEndpoint') or {}
-            if we.get('videoId'):
-                vid = str(we['videoId'])
-                break
-        if not vid:
-            continue  # album, artista o lista: no es un video descargable
-        if vid in vistos:
-            continue
-        titulo = ''.join(x.get('text', '') for x in r0).strip()
-        if not titulo:
-            continue
-        vistos.add(vid)
-        canal = ''
-        dur = None
-        if len(cols) > 1:
-            rs1 = _runs(cols[1])
-            # Canal: el run que ENLAZA a un canal (browseId UC...). En
-            # Music las canciones vienen como «Canción • Artista» y los
-            # videos como «Artista • 96 M de visualizaciones • 4:33»,
-            # asi que el trozo de texto no basta (salen las vistas).
-            for x in rs1:
-                nav = (x.get('navigationEndpoint') or {})
-                be = (nav.get('browseEndpoint') or {})
-                bid = str(be.get('browseId') or '')
-                if bid.startswith('UC') and x.get('text'):
-                    canal = str(x['text']).strip()
-                    break
-            # Duracion: el ultimo trozo con forma de tiempo (4:33,
-            # 1:02:30); en las canciones Music no la trae
-            for x in reversed(rs1):
-                mm = re.match(r'^(\d+):(\d\d)(?::(\d\d))?$',
-                              str(x.get('text') or '').strip())
-                if mm:
-                    a, b, c = mm.groups()
-                    dur = ((int(a) * 3600 + int(b) * 60 + int(c)) if c
-                           else (int(a) * 60 + int(b)))
-                    break
-            # Respaldo por texto si no habia enlace al canal
-            if not canal:
-                todo = ''.join(x.get('text', '') for x in rs1)
-                partes = todo.split(' • ')
-                canal = (partes[1] if len(partes) >= 2
-                         else partes[0]).strip()
-            canal = re.sub(r'\s+-\s+Topic$', '', canal).strip()
-        items.append(dict(
-            url='https://www.youtube.com/watch?v=' + vid,
-            id=vid,
-            titulo=titulo[:90],
-            canal=canal[:38],
-            dur=dur))
-        if len(items) >= limite:
-            break
     return items
 
 
@@ -2277,16 +2137,18 @@ TEMAS = {
     # #d2d2d2, placeholder #666666 -> #999999, bordes #2a2a2a ->
     # #383838) para que se lean bien sobre el fondo negro.
     'Alans Touch': dict(
-        fondo='#000000', campo='#080808', campo_borde='#cc3344',
+        fondo='#000000', campo='#080808', campo_borde='#383838',
         texto='#f0f0f0', texto2='#c9c9c9',
         boton='#1a1a1a', boton_act='#333333', boton_txt='#f0f0f0',
         log='#0a0a0a', log_txt='#d2d2d2', acento='#cc3344',
         ok='#8fd694', error='#e05566', aviso='#e0c25c', trough='#0d0d0d',
         placeholder='#999999', panel='#0d0d0d', seleccion='#cc3344',
         cinta='#cc3344', mono=True,
-        # v2.29: contornos ROJOS (botones y marcos de los grupos) y barra
-        # del «mantener clic 3 s», todo en el rojo del tema
-        contorno='#cc3344', barra_hold='#cc3344'),
+        # v2.29: barra del «mantener clic 3 s» en el rojo del tema
+        # (v2.30: los CONTORNOS rojos de botones y cajas se RETIRARON,
+        # el usuario no queria todo en rojo; los bordes vuelven a ser
+        # los grises de siempre: campo_borde #383838)
+        barra_hold='#cc3344'),
 }
 
 PLACEHOLDER_URL = 'https://www.youtube.com/watch?v=...'
@@ -2431,11 +2293,6 @@ if TK_OK:
             self._wg = {}         # referencias para el tema
             self._btns = []       # botones planos (para hover/tema)
             self._reg_f = []      # widgets con fuente (para cambiar tema)
-            # v2.29: contorno por defecto del sistema para los botones
-            # (en X11 es un anillo claro #d9d9d9); Alans Touch lo cambia a
-            # rojo y los otros temas lo RESTAURAN a estos valores
-            self._btn_ht_base = None
-            self._btn_hb_base = None
             marco = tk.Frame(self)
             marco.pack(fill='both', expand=True, padx=10, pady=8)
             self._wg['marco'] = marco
@@ -2677,9 +2534,6 @@ if TK_OK:
                           activeforeground='#ffffff', takefocus=0)
             if width:
                 b.configure(width=width)
-            if self._btn_ht_base is None:
-                self._btn_ht_base = b.cget('highlightthickness')
-                self._btn_hb_base = b.cget('highlightbackground')
             b.bind('<Enter>', lambda e, w=b: w.configure(
                 bg=TEMAS[self._tema_actual]['boton_act']))
             b.bind('<Leave>', lambda e, w=b: w.configure(
@@ -2793,23 +2647,27 @@ if TK_OK:
             if not q:
                 return
             self._guardar()
-            # v2.28: ya NO se exige yt-dlp para buscar — la ruta rápida
-            # (API interna de Music) no lo necesita; solo los respaldos
+            # v2.30: la busqueda vuelve a necesitar yt-dlp (es la busqueda
+            # EXACTA de la v2.27: via web de Music, no la API interna)
+            if YT_DLP is None:
+                self._log('yt-dlp no está instalado. Ejecuta el '
+                          'instalador para instalarlo.', 'error')
+                return
             self._iniciar(self._hilo_buscar, {'q': q},
                           'Buscando en YouTube Music...', 'busqueda')
 
         def _hilo_buscar(self, cfg):
-            """v2.29: busca CANCIONES en YouTube Music y SOLO ahí. Cadena:
-            1) ruta rápida por la API interna (InnerTube: una petición,
-            ~1 s); 2) si no responde, la vía web de Music con yt-dlp y
-            el filtro oficial de canciones; 3) si tampoco, la página de
-            Music sin filtro. NUNCA se busca ya en YouTube genérico: la
-            v2.28 hacía un último respaldo ytsearch que devolvía videos
-            cualquiera cuando Music fallaba, y el usuario quiere SOLO
-            YouTube Music (prefiere un error y reintentar).
+            """v2.30: la busqueda vuelve a ser EXACTAMENTE la de la v2.27,
+            la que el usuario dio por buena (las rutas rapidas por la API
+            interna de la v2.28/29 traian resultados que no eran los de
+            Music). Busca CANCIONES en YouTube Music (music.youtube.com
+            con el filtro oficial «Canciones», una sola peticion plana de
+            yt-dlp) y publica ('resultados', items, consulta). Si Music
+            no responde o no trae nada, reintenta en YouTube (ytsearch)
+            para no dejar al usuario sin resultados.
             IMPORTANTE: SIEMPRE termina poniendo ('fin','busqueda',...)
-            en la cola (v2.27 no lo ponia y los botones quedaban
-            bloqueados para siempre tras la primera busqueda)."""
+            en la cola (garantia de la v2.28: sin ese 'fin' los botones
+            de busqueda quedarian bloqueados para siempre)."""
             cola = self.cola
 
             def log(m, t='info'):
@@ -2823,51 +2681,36 @@ if TK_OK:
             try:
                 items = []
                 try:
-                    t0 = time.time()
                     log('Buscando «' + q[:60] + '» en YouTube Music...',
                         'gris')
-                    items = _buscar_ytm_rapida(q)
-                    log(f'({time.time() - t0:.1f} s)', 'gris')
+                    url_m = ('https://music.youtube.com/search?q='
+                             + quote_plus(q) + '&sp=' + SP_CANCIONES_YTM)
+                    with YT_DLP.YoutubeDL(o) as ydl:
+                        info = ydl.extract_info(url_m, download=False)
+                    items = _items_de_busqueda(info)
                 except Exception as e:
-                    log('La ruta rápida de Music no respondió ('
-                        + self._msg_error(e)[:90]
-                        + '); pruebo por la vía web...', 'aviso')
-                if not items and YT_DLP is not None:
-                    # vía web de Music: primero con el filtro oficial de
-                    # canciones y, si nada, la página de Music entera
-                    for sp, etiqueta in ((SP_CANCIONES_YTM, 'canciones'),
-                                         (None, 'sin filtro')):
-                        try:
-                            url_m = ('https://music.youtube.com/search?q='
-                                     + quote_plus(q))
-                            if sp:
-                                url_m += '&sp=' + sp
-                            with YT_DLP.YoutubeDL(o) as ydl:
-                                info = ydl.extract_info(url_m,
-                                                        download=False)
-                            items = _items_de_busqueda(info)
-                        except Exception as e:
-                            log('YouTube Music (' + etiqueta
-                                + ') no respondió ('
-                                + self._msg_error(e)[:90] + ').', 'aviso')
-                        if items:
-                            break
-                    if items and any(not it['canal'] for it in items):
-                        # v2.27: rellenar el canal que la búsqueda plana
-                        # de Music no trae (oembed público, en paralelo,
-                        # best-effort; la ruta rápida ya trae el canal)
-                        _completar_canales(items[:12])
+                    log('YouTube Music no respondió ('
+                        + self._msg_error(e)[:90] + ').', 'aviso')
                 if not items:
-                    if YT_DLP is None:
-                        log('No se pudo buscar en YouTube Music y yt-dlp '
-                            'no está instalado para la vía web. Ejecuta '
-                            'el instalador si quieres también ese '
-                            'respaldo.', 'error')
-                    else:
-                        log('No se pudo buscar en YouTube Music ahora '
-                            'mismo. Revisa tu conexión y vuelve a '
-                            'intentarlo (MusikALAN no busca fuera de '
-                            'YouTube Music).', 'error')
+                    try:
+                        log('Pruebo la búsqueda en YouTube...', 'gris')
+                        with YT_DLP.YoutubeDL(o) as ydl:
+                            info = ydl.extract_info('ytsearch12:' + q,
+                                                    download=False)
+                        items = _items_de_busqueda(info)
+                    except Exception as e:
+                        log('La búsqueda falló: ' + self._msg_error(e),
+                            'error')
+                        if _es_bloqueo_bot(str(e)):
+                            log('YouTube pidió verificación a la '
+                                'búsqueda: espera unos minutos y '
+                                'vuelve a intentarlo.', 'gris')
+                else:
+                    # v2.27: rellenar el canal que la búsqueda plana de
+                    # Music no trae (oembed público, en paralelo,
+                    # best-effort: si falla, la fila queda con «—»)
+                    if any(not it['canal'] for it in items):
+                        _completar_canales(items[:12])
                 cola.put(('resultados', items[:12], q))
             except Exception as e:  # nada debe dejar la UI colgada
                 try:
@@ -3096,16 +2939,6 @@ if TK_OK:
                 w[nombre].configure(bg=t['fondo'])
             for lf in (w['gu'], w['gf'], w['ge'], w['gb']):
                 lf.configure(bg=t['fondo'], fg=t['texto2'])
-                # v2.29: contorno de los grupos. En Alans Touch RED (anillo
-                # highlight en vez del borde «solid» del sistema, que sale
-                # claro); en Claro/Oscuro, el borde «solid» de siempre.
-                contorno = t.get('contorno')
-                if contorno:
-                    lf.configure(relief='flat', bd=0, highlightthickness=1,
-                                 highlightbackground=contorno,
-                                 highlightcolor=contorno)
-                else:
-                    lf.configure(relief='solid', bd=1, highlightthickness=0)
             for nombre in ('lbl_tema', 'lbl_fmt', 'lbl_cal', 'lbl_car'):
                 w[nombre].configure(bg=t['fondo'], fg=t['texto'])
             self.lbl_busq.configure(bg=t['fondo'], fg=t['texto2'])
@@ -3132,27 +2965,10 @@ if TK_OK:
             self.chk_embeber.configure(
                 bg=t['fondo'], fg=t['texto'], activebackground=t['fondo'],
                 activeforeground=t['texto'], selectcolor=t['campo'])
-            contorno = t.get('contorno')
             for b in self._btns:
                 b.configure(bg=t['boton'], fg=t['boton_txt'],
                             activebackground=t['boton_act'],
                             activeforeground=t['boton_txt'])
-                # v2.29: contorno ROJO de los botones en Alans Touch (el
-                # anillo por defecto del sistema sale blanco/gris claro
-                # sobre el fondo negro); en los otros temas se restaura
-                # el contorno original del sistema
-                try:
-                    if contorno:
-                        b.configure(highlightthickness=1,
-                                    highlightbackground=contorno,
-                                    highlightcolor=contorno)
-                    else:
-                        b.configure(
-                            highlightthickness=self._btn_ht_base or 0,
-                            highlightbackground=self._btn_hb_base
-                            or t['fondo'])
-                except Exception:
-                    pass
             # v2.26/27: cinta roja superior solo en Alans Touch (fila 0
             # del grid, todo el ancho; grid_remove y grid() recuerdan la
             # posición al cambiar de tema)

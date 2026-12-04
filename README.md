@@ -1,4 +1,4 @@
-# MusikALAN v2.29 — Descargador de Música para YouTube
+# MusikALAN v2.30 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -10,38 +10,34 @@ descargas.
 
 ## Características
 
-- **Novedades v2.29**: en «Alans Touch» los **contornos son ROJOS** (botones,
-  campos y marcos de los grupos; antes salían blancos sobre el negro); al
-  **mantener el clic 3 s** sobre un resultado **crece una barra del color
-  del tema sobre la fila** (negro en Claro, blanco en Oscuro, rojo en Alans
-  Touch); la **búsqueda es SOLO de YouTube Music** — se quitó el último
-  respaldo que buscaba en YouTube genérico (si Music no responde se avisa
-  y no se devuelven videos ajenos), la vía rápida de Music reintenta con
-  una segunda versión de cliente y la vía web de Music prueba primero el
-  filtro de canciones y luego la página de Music entera; y se quitó el
-  desplegable «Si YouTube bloquea:» de la ventana (si lo habías configurado
-  antes, sus cookies se siguen usando en silencio)
+- **Novedades v2.30**: la **búsqueda vuelve a ser EXACTAMENTE la de la
+  v2.27** — se busca en `music.youtube.com` con el **filtro oficial de
+  CANCIONES** vía yt-dlp y, si Music no responde, **respaldo en YouTube
+  (ytsearch)** para no dejarte sin resultados (se RETIRÓ la ruta rápida
+  por la API interna de la v2.28/29: sus resultados no eran los mismos
+  que los de la v2.27); y en «Alans Touch» se **retiran los contornos
+  rojos** de la v2.29 (los bordes vuelven a ser los grises de siempre:
+  el usuario no quería todo en rojo)
 
 - Interfaz gráfica (Tkinter) con **tres temas: Claro / Oscuro / Alans Touch**
   («Alans Touch» es el **tema por defecto desde la v2.27** e imita el estilo
   CRT/PS1 de [TheSwordLauncher](https://curifeospp.github.io/TheSwordLauncher/):
   negro puro, acento rojo y tipografía monoespaciada; desde la v2.27 sus
   grises están aclarados (#c9c9c9/#d2d2d2) para leerse bien sobre el negro;
-  desde la v2.29 sus **contornos (botones, campos y marcos) son rojos**;
+  los **contornos rojos** que la v2.29 puso en botones, campos y marcos se
+  **retiraron en la v2.30** y los bordes vuelven a ser los de siempre;
   el cambio de tema se aplica al instante y se guarda en `ajustes.json`)
-- **Buscador de canciones en YouTube Music (nuevo en la v2.26, mejorado en
-  la v2.27 y volando desde la v2.28)**: grupo «Buscar canciones en YouTube
+- **Buscador de canciones en YouTube Music (nuevo en la v2.26, la vía
+  definitiva es la de la v2.27 y así vuelve a ser desde la v2.30)**: grupo
+  «Buscar canciones en YouTube
   Music» en la propia
   ventana — escribe el nombre de la canción y pulsa Buscar (sin pegar URL
-  ni abrir el navegador); desde la v2.28 la búsqueda va **por la API interna
-  de YouTube Music** (la misma que usa la web de music.youtube.com): **una
-  sola petición de ~1 segundo** (antes se extraía la página web de Music con
-  yt-dlp y tardaba de 10 a 30 s), con el filtro oficial de canciones (sin
-  listas ni álbumes colados); si la ruta rápida no responde, respaldo por
-  la vía web de Music (filtro de canciones y luego la página de Music
-  entera) — **jamás se busca fuera de YouTube Music** (v2.29: se quitó el
-  respaldo que tiraba de YouTube genérico y traía videos cualquiera); la
-  tabla
+  ni abrir el navegador); la búsqueda va por **music.youtube.com con el
+  filtro oficial de canciones** (vía yt-dlp, la vía web que la v2.27 estrenó
+  y la que el usuario dio por buena); si Music no responde o no trae nada,
+  **respaldo en YouTube (ytsearch)** para no dejar al usuario sin resultados;
+  el **canal** se completa con el endpoint público oembed (si falla, la fila
+  queda con «—»). La tabla
   muestra hasta 12 resultados con título, canal y duración; elige una o
   varias (Ctrl+clic) y pulsa «Descargar seleccionadas» para bajarlas en
   cola. Doble clic en un resultado lo pone en el campo de URL por si
