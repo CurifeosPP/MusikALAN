@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.31  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.32  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -14,6 +14,48 @@ de canciones en YouTube Music,
 desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.32: REFACTOR de análisis de bugs — el tema se aplica
+COMPLETO al cambiarlo, MP3 192k/256k/320k vuelven a descargar y la
+escalera de reintentos vuelve a escalera de verdad (sin tocar el
+funcionamiento de nada más).
+  · Arreglado el tema «hardcodeado»: si abrías Opciones y la cerrabas,
+    el cambio de tema se quedaba A MEDIAS (quedaban vivos 7 botones
+    muertos de esa ventana y el primero que se recoloreaba reventaba
+    la aplicación del tema con un error Tcl). El síntoma era el que
+    viste: la CINTA ROJA de Alans Touch se quedaba en Claro y Oscuro,
+    la tabla de resultados negra, los desplegables negros, el registro
+    negro y la tipografía monoespaciada pegada. Ahora el tema se
+    aplica SIEMPRE entero, widget a widget, en los tres temas, con
+    Opciones cerrada o abierta; los restos de ventanas cerradas se
+    limpian de las listas internas en vez de acumularse.
+  · MP3 192k, 256k y 320k vuelven a DESCARGAR: la «selección estricta»
+    de la v2.17 tenía su último respaldo (bajar «lo mejor disponible»)
+    fuera de alcance — con 3 intentos, todos los selectores exigían
+    fuentes que YouTube casi nunca tiene (su mejor audio anda por
+    ~160 kbps) y la descarga moría SIN dejar archivo. Ahora, tras los
+    3 intentos estrictos, el 4º baja lo mejor disponible y FFmpeg lo
+    deja a la calidad pedida igual que siempre; y en el último intento
+    el archivo JAMÁS se borra (mejor conservar que perder la canción).
+  · Recuperada la función _es_restriccion_edad, perdida en la
+    refactorización de la v2.17: desde entonces, CUALQUIER error
+    normal de descarga (red, formato...) revientaba el «except» con
+    un NameError — la escalera de reintentos no probaba la vía
+    siguiente y los videos con restricción de edad se avisaban mal.
+    Vuelve a funcionar la escalera completa (clásica → móvil →
+    android_vr) y su aviso claro de «RESTRICCIÓN DE EDAD».
+  · El estado de la barra ya no se queda pegado en «Estimando
+    tamaño...» / «Comprobando la carpeta...» / «Actualizando
+    yt-dlp...» al terminar esas tareas: vuelve a «Listo.».
+  · Los avisos de la GUI ya no te mandan a «DescargadorMusica.bat»
+    cuando estás en Linux: citan el instalador de tu sistema
+    (MusikALAN.sh).
+  · Limpieza de documentación: el encabezado del código seguía
+    describiendo la búsqueda por la API interna (InnerTube) retirada
+    en la v2.30, y el registro de arranque anunciaba «Novedades
+    v2.26». Ambos actualizados. El resto del programa funciona
+    EXACTAMENTE igual (misma búsqueda v2.27, mismos temas, mismos
+    botones, mismos metadatos).
 
 Novedades v2.31: botones que ya no se quedan negros al pasar el
 ratón y COMPLETADOR DE METADATOS en Opciones.

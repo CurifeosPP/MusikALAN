@@ -1,4 +1,4 @@
-# MusikALAN v2.31 — Descargador de Música para YouTube
+# MusikALAN v2.32 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -9,6 +9,24 @@ descargas.
 ![Interfaz con el buscador de YouTube Music (tema Alans Touch)](gui_v2_busqueda.png)
 
 ## Características
+
+- **Novedades v2.32 (refactor de análisis de bugs, sin cambiar el funcionamiento)**:
+  el **cambio de tema se aplica COMPLETO otra vez** — si abrías Opciones y la
+  cerrabas, quedaban 7 botones muertos que reventaban la aplicación del tema
+  con un error Tcl: la **cinta roja** de Alans Touch seguía en Claro/Oscuro, la
+  tabla, los desplegables y el registro seguían negros y la tipografía
+  monoespaciada pegada. **MP3 192k/256k/320k vuelven a descargar** (la
+  selección estricta de la v2.17 tenía su respaldo «lo mejor disponible» fuera
+  de alcance y la descarga moría sin dejar archivo). Recuperada
+  `_es_restriccion_edad` (perdida en la v2.17): cualquier error normal de
+  descarga revientaba la escalera de reintentos con un NameError; vuelve a
+  escalar de verdad (clásica → móvil → android_vr) y a avisar bien la
+  **restricción de edad**. El estado ya no se queda pegado en «Estimando...» /
+  «Comprobando...» / «Actualizando...», y los avisos en Linux citan
+  `MusikALAN.sh` en vez del .bat
+
+![El tema Claro aplicado COMPLETO tras abrir y cerrar Opciones: sin cinta
+roja, tabla y desplegables blancos, log blanco y tipografía normal](gui_v232_claro.png)
 
 - **Novedades v2.31**: los **botones ya no se quedan negros** al pasar el
   ratón por encima (en la ventana de Opciones quedaban teñidos para

@@ -60,22 +60,23 @@ Desde la v2.26 el apartado de descarga estrena BUSQUEDA integrada:
 el grupo «Buscar canciones en YouTube Music» busca canciones por
 nombre (sin abrir el navegador), las muestra en una tabla con canal,
 permite elegir una o varias (Ctrl+clic) y descargarlas en cola con la
-misma calidad/formato/carpetas de siempre. Desde la v2.28 la busqueda
-va POR LA API INTERNA de YouTube Music (InnerTube: una peticion de
-~1 s; antes se extraia la pagina web de Music con yt-dlp y tardaba
-10-30 s), cada tarea SOLO desactiva SUS botones (buscar ya no deja
-muertos descargar/comprobar/carpeta/opciones, y la busqueda SIEMPRE
-avisa de su fin), abrir la carpeta en Linux prueba varios visores
-(xdg-open, gio, kde-open, PCManFM...) expandiendo ~ y avisa si
-ninguno funciona, y MANTENER el clic izquierdo 3 s sobre un resultado
-de la busqueda abre su URL en el navegador predeterminado (con cuenta
+misma calidad/formato/carpetas de siempre. La busqueda se hace en
+YOUTUBE MUSIC con el filtro oficial de CANCIONES (music.youtube.com
+via yt-dlp; si Music no responde o no trae nada, respaldo en
+YouTube), el canal se completa con el endpoint publico oembed y cada
+tarea SOLO desactiva SUS botones (la busqueda SIEMPRE avisa de su
+fin). Desde la v2.28 abrir la carpeta en Linux prueba varios visores
+(xdg-open, gio, kde-open, PCManFM...) expandiendo ~, y MANTENER el
+clic izquierdo 3 s sobre un resultado abre su URL en el navegador
+predeterminado (con barra de progreso del color del tema y cuenta
 atras en el estado; soltar antes de tiempo cancela). Desde la v2.27
-la busqueda se hace en YOUTUBE MUSIC con el filtro oficial de
-canciones (si Music no responde o no trae nada, reintenta en
-YouTube), el grupo del buscador se puede COLAPSAR y volver a mostrar
-con el boton de la fila superior (se recuerda en ajustes.json), el
-tema por defecto pasa a ser «Alans Touch» y sus grises se aclararon
-para leerse bien sobre negro.
+el grupo del buscador se puede COLAPSAR y volver a mostrar con el
+boton de la fila superior (se recuerda en ajustes.json). Desde la
+v2.31 la ventana de Opciones trae el COMPLETADOR DE METADATOS: pone
+artista, titulo, album y la URL a los archivos de la carpeta de
+descargas que no llevan etiquetas (los que ya las tienen no se
+tocan).
+
 Hay TRES temas visuales: Claro, Oscuro y «Alans Touch» (estilo CRT/PS1
 de TheSwordLauncher: fondo negro puro, paneles #0d0d0d, cinta roja
 #cc3344 y tipografia monoespaciada). El tema se elige en la fila
@@ -99,7 +100,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
 from urllib.request import Request, urlopen
 
-APP_V = '2.31'
+APP_V = '2.32'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -175,6 +176,13 @@ def _destino_appdata_viejo():
 def _destino_por_defecto():
     """Los archivos se guardan en la carpeta Musica del usuario."""
     return _carpeta_musica()
+
+
+def _nombre_instalador():
+    """Nombre del instalador segun el sistema (v2.32): los avisos de la
+    GUI decian «DescargadorMusica.bat» tambien en Linux, donde el
+    instalador es MusikALAN.sh."""
+    return 'DescargadorMusica.bat' if os.name == 'nt' else 'MusikALAN.sh'
 
 
 AJUSTES_DEFECTO = {
@@ -946,6 +954,26 @@ def _es_bloqueo_bot(texto):
     return ('not a bot' in t or 'sign in to confirm' in t
             or 'too many requests' in t or 'http error 429' in t
             or ' error 429' in t)
+
+
+# v2.32: la refactorizacion de la v2.17 PERDIO esta funcion (introducida
+# en la v2.15) pero dejo sus 4 llamadas vivas: cualquier error normal de
+# descarga (red, formato no disponible...) reventaba con NameError justo
+# en el except, la escalera de reintentos nunca llegaba a probar la via
+# siguiente y el usuario veia «Error inesperado (NameError)» en vez del
+# fallo de verdad (y los videos con restriccion de edad, mal avisados).
+# Restaurada tal cual la escribio la v2.15.
+def _es_restriccion_edad(texto):
+    """v2.15: True si el error indica que el video tiene restricción de
+    edad. El mensaje de YouTube es parecido al del chequeo anti-bot
+    ('Sign in to confirm your age'), pero la solución es distinta:
+    reintentar por otras vías NO sirve (ninguna vía anónima pasa el
+    control de edad); hay que usar cookies con sesión abierta o, como
+    pide la app, buscar otra versión del video sin la restricción."""
+    t = (texto or '').lower()
+    return ('confirm your age' in t or 'age-restricted' in t
+            or 'age restricted' in t
+            or 'inappropriate for some users' in t)
 
 
 # ------------------------------------------------- selección estricta de calidad (v2.17)
@@ -1912,6 +1940,11 @@ def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
     v2.17: Selección estricta de calidad. Se intenta descargar con el bitrate
     exacto pedido (bestaudio[abr>=X]), con fallback progresivo si no está
     disponible, y verificación final con ffprobe para garantizar la calidad.
+    v2.32: el fallback FINAL (bestaudio/best, intento 4) vuelve a ser
+    alcanzable — con 3 intentos, MP3 192k/256k/320k moría siempre porque
+    YouTube casi nunca tiene fuentes de ese bitrate; en el último intento,
+    además, el archivo NUNCA se borra (mejor conservar que perder la
+    canción; el veredicto de calidad de siempre informa en el registro).
     
     yt-dlp SOLO baja, convierte y escribe los metadatos de texto
     (FFmpegMetadata). La carátula NO la incrusta EmbedThumbnail: desde
@@ -1939,7 +1972,15 @@ def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
         # Sin pérdida: selector simple, no hay reintentos de calidad
         max_intentos = 1
     else:
-        max_intentos = 3
+        # v2.32: 4 intentos para que el respaldo final 'bestaudio/best'
+        # (intento 3+ de _selector_formato_estricto) sea ALCANZABLE.
+        # Con 3, en MP3 192k/256k/320k TODOS los selectores exigian
+        # fuentes que YouTube casi nunca tiene (su mejor audio anda por
+        # ~160 kbps): ninguno casaba, la descarga moria con RuntimeError
+        # y la cancion NUNCA se bajaba. Ahora, tras los 3 intentos
+        # estrictos, el 4º baja lo mejor disponible y FFmpeg lo deja
+        # convertida a la calidad pedida igual que siempre.
+        max_intentos = 4
     
     pps = []
     if con_portada:
@@ -1987,13 +2028,21 @@ def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
                     return info, archivo
                 else:
                     log(f'⚠ Calidad inferior: {bitrate_real} kbps vs {calidad_kbps}k pedidos', 'aviso')
-                    # Eliminar archivo de baja calidad para reintentar
-                    try:
-                        if archivo.exists():
-                            archivo.unlink()
-                    except Exception:
-                        pass
-                    continue  # Reintentar con selector más permisivo
+                    if intento < max_intentos - 1:
+                        # Quedan intentos: soltar el archivo y reintentar
+                        # con un selector más permisivo
+                        try:
+                            if archivo.exists():
+                                archivo.unlink()
+                        except Exception:
+                            pass
+                        continue  # Reintentar con selector más permisivo
+                    # v2.32: ÚLTIMO intento — la canción ya está bajada y
+                    # FFmpeg la dejó a la calidad pedida; borrarla solo
+                    # para lanzar un RuntimeError era tirar el trabajo
+                    # hecho y quedarse SIN la canción. Se conserva.
+                    log('Se conserva la descarga conseguida.', 'gris')
+                    return info, archivo
             else:
                 return info, archivo
         except Exception as e:
@@ -3112,11 +3161,28 @@ if TK_OK:
             self.chk_embeber.configure(
                 bg=t['fondo'], fg=t['texto'], activebackground=t['fondo'],
                 activeforeground=t['texto'], selectcolor=t['campo'])
+            # v2.32: los botones de la ventana de Opciones viven TAMBIEN
+            # en esta lista (los crea _boton). Si esa ventana se abrió y
+            # se cerró, sus botones quedan destruidos: el primer botón
+            # muerto revientaba el bucle con TclError («invalid command
+            # name») y _aplicar_tema se quedaba A MEDIAS — la cinta roja,
+            # la tabla, los desplegables, el registro y la tipografía
+            # mono seguían con el tema anterior («hardcodeados») aunque
+            # eligieras Claro u Oscuro. Ahora los botones muertos se
+            # sacan de la lista y el bucle NUNCA se aborta.
+            vivos = []
             for b in self._btns:
-                b.configure(bg=t['boton'], fg=t['boton_txt'],
-                            activebackground=t['boton_act'],
-                            activeforeground=t['boton_txt'],
-                            disabledforeground=t['texto2'])
+                try:
+                    if not b.winfo_exists():
+                        continue
+                    b.configure(bg=t['boton'], fg=t['boton_txt'],
+                                activebackground=t['boton_act'],
+                                activeforeground=t['boton_txt'],
+                                disabledforeground=t['texto2'])
+                    vivos.append(b)
+                except Exception:
+                    pass
+            self._btns = vivos
             # v2.26/27: cinta roja superior solo en Alans Touch (fila 0
             # del grid, todo el ancho; grid_remove y grid() recuerdan la
             # posición al cambiar de tema)
@@ -3128,18 +3194,29 @@ if TK_OK:
             # v2.26: tipografia del tema (mono en Alans Touch)
             f_map = {'ui': self._fu('ui'), 'btn': self._fu('btn'),
                      'btn_g': self._fu('btn_g'), 'log': self._fu('log')}
+            # v2.32: como con los botones, los registros de fuentes de
+            # ventanas cerradas (Opciones) se sacan de la lista en vez
+            # de acumularse para siempre
+            reg_f_vivos = []
             for wdg, rol in list(getattr(self, '_reg_f', [])):
                 try:
-                    if wdg.winfo_exists():
-                        wdg.configure(font=f_map[rol])
+                    if not wdg.winfo_exists():
+                        continue
+                    wdg.configure(font=f_map[rol])
+                    reg_f_vivos.append((wdg, rol))
                 except Exception:
                     pass
+            self._reg_f = reg_f_vivos
             self.txt_log.configure(bg=t['log'], fg=t['log_txt'],
                                    insertbackground=t['log_txt'])
             self.txt_log.tag_configure('info', foreground=t['log_txt'])
             self.txt_log.tag_configure('gris', foreground=t['texto2'])
+            # v2.32: la fuente del titulo del registro usa la familia
+            # del tema (antes «Consolas» fija, que en Linux no existe y
+            # Tk la sustituia a ciegas)
             self.txt_log.tag_configure('titulo', foreground=t['texto'],
-                                       font=('Consolas', 10, 'bold'))
+                                       font=(self._fu('log')[0], 10,
+                                             'bold'))
             self.txt_log.tag_configure('ok', foreground=t['ok'])
             self.txt_log.tag_configure('aviso', foreground=t['aviso'])
             self.txt_log.tag_configure('error', foreground=t['error'])
@@ -3946,6 +4023,13 @@ if TK_OK:
                     messagebox.showerror(
                         'Error', mensaje or 'No se pudo completar la tarea. '
                         'Revisa el registro para más detalles.')
+            else:
+                # v2.32: el resto de tareas terminadas en limpio
+                # (estimacion, comprobacion, version, actualizacion) no
+                # tenian rama propia y el estado se quedaba PEGADO en
+                # «Estimando tamaño...»/«Comprobando la carpeta...»/
+                # «Actualizando yt-dlp...» para siempre.
+                self.lbl_estado.configure(text='Listo.')
 
         def _url_valida(self):
             if self._en_placeholder:
@@ -4013,7 +4097,7 @@ if TK_OK:
         def _accion_actualizar(self):
             if not YT_DLP:
                 self._log('yt-dlp no está instalado; ejecuta '
-                          'DescargadorMusica.bat.', 'error')
+                          f'{_nombre_instalador()}.', 'error')
                 return
             self._iniciar(self._hilo_actualizar, {},
                           'Actualizando yt-dlp...', 'actualizacion')
@@ -4028,7 +4112,7 @@ if TK_OK:
             try:
                 if YT_DLP is None:
                     log('yt-dlp no está instalado. Ejecuta '
-                        'DescargadorMusica.bat para instalarlo.', 'error')
+                        f'{_nombre_instalador()} para instalarlo.', 'error')
                     cola.put(('estimacion', 'yt-dlp no disponible'))
                     return
                 log('Obteniendo información del video...', 'gris')
@@ -4192,7 +4276,7 @@ if TK_OK:
             try:
                 if YT_DLP is None:
                     log('yt-dlp no está instalado. Ejecuta '
-                        'DescargadorMusica.bat para instalarlo.', 'error')
+                        f'{_nombre_instalador()} para instalarlo.', 'error')
                     cola.put(('fin', 'descarga', False,
                               'yt-dlp no está instalado.'))
                     return
@@ -4340,7 +4424,7 @@ if TK_OK:
                     return
                 if FFPROBE is None:
                     log('ffprobe no está disponible (viene con FFmpeg). '
-                        'Ejecuta DescargadorMusica.bat para instalarlo.',
+                        f'Ejecuta {_nombre_instalador()} para instalarlo.',
                         'error')
                     cola.put(('fin', 'comprobacion', True, ''))
                     return
@@ -4424,11 +4508,15 @@ if TK_OK:
         # ------------------------------------------------ arranque
         def _arranque(self):
             self._log(f'MusikALAN v{APP_V}', 'titulo')
-            self._log('Novedades v2.26: busca canciones por nombre en el '
-                      'grupo «Buscar en YouTube» (sin pegar URL), elige '
-                      'varias con Ctrl+clic y descárgalas en cola; y el '
-                      'tema nuevo «Alans Touch». Ctrl+U: actualizar '
-                      'yt-dlp · Ctrl+L: limpiar registro', 'gris')
+            self._log('Novedades v2.32: el tema se aplica COMPLETO al '
+                      'cambiarlo aunque hayas abierto Opciones antes '
+                      '(la cinta roja, la tabla, los desplegables, el '
+                      'registro y la tipografia ya no se quedan del '
+                      'tema anterior), las descargas MP3 192k/256k/'
+                      '320k vuelven a funcionar y el estado ya no se '
+                      'queda pegado en «Estimando...»/«Comprobando...». '
+                      'Ctrl+U: actualizar yt-dlp · Ctrl+L: limpiar '
+                      'registro', 'gris')
             threading.Thread(target=self._hilo_version, daemon=True).start()
 
         def _hilo_version(self):
@@ -4439,7 +4527,7 @@ if TK_OK:
 
             if YT_DLP is None:
                 log('yt-dlp no está instalado. Ejecuta '
-                    'DescargadorMusica.bat para instalarlo.', 'error')
+                    f'{_nombre_instalador()} para instalarlo.', 'error')
                 cola.put(('fin', 'version', True, ''))
                 return
             try:
@@ -4461,7 +4549,7 @@ if TK_OK:
                 log(f'yt-dlp: hay version nueva ({ultima}); instalada: '
                     f'{instalada}. Pulsa Ctrl+U para actualizar.', 'aviso')
             if FFMPEG is None:
-                log('FFmpeg: NO ENCONTRADO — ejecuta DescargadorMusica.bat '
+                log(f'FFmpeg: NO ENCONTRADO — ejecuta {_nombre_instalador()} '
                     'para instalarlo.', 'error')
             else:
                 log(f'FFmpeg: OK ({FFMPEG})', 'gris')
@@ -4490,8 +4578,8 @@ def main():
     if not TK_OK:
         print('Esta aplicación necesita Tkinter (interfaz gráfica).')
         print('El Python actual no lo incluye.')
-        print('Vuelve a ejecutar DescargadorMusica.bat para instalar el '
-              'Python adecuado.')
+        print('Vuelve a ejecutar ' + _nombre_instalador()
+              + ' para instalar el Python adecuado.')
         return 1
     comprobar_entorno()
     app = App()
