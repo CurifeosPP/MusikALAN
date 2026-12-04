@@ -1,4 +1,4 @@
-# MusikALAN v2.30 — Descargador de Música para YouTube
+# MusikALAN v2.31 — Descargador de Música para YouTube
 
 Aplicación de escritorio para Windows y Linux que descarga música y videos de YouTube
 en formatos aptos para reproductores portátiles antiguos (tipo *sheiju* MP3 de
@@ -9,6 +9,21 @@ descargas.
 ![Interfaz con el buscador de YouTube Music (tema Alans Touch)](gui_v2_busqueda.png)
 
 ## Características
+
+- **Novedades v2.31**: los **botones ya no se quedan negros** al pasar el
+  ratón por encima (en la ventana de Opciones quedaban teñidos para
+  siempre, con la letra en negro sobre casi negro); y Opciones estrena el
+  grupo **«Metadatos de las canciones»**: pone **artista, titulo, album y
+  la URL** (en el comentario) a los archivos de la carpeta de descargas
+  **que NO llevan etiquetas** (los que ya las tienen no se tocan),
+  buscándolos en **YouTube Music con la misma búsqueda del buscador** y
+  escribiéndolos con el **mismo motor de las descargas** (faststart del
+  moov en los M4A e ID3 para el sheiju incluidos). El grupo trae sus
+  propios botones **«Abrir carpeta»** y **«Cambiar carpeta...»** de la
+  carpeta en la que se descarga la música
+
+![Ventana de Opciones con el grupo nuevo «Metadatos de las
+canciones» y sus botones de Abrir/Cambiar carpeta](gui_v231_opciones.png)
 
 - **Novedades v2.30**: la **búsqueda vuelve a ser EXACTAMENTE la de la
   v2.27** — se busca en `music.youtube.com` con el **filtro oficial de

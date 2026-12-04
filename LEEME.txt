@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════
-  MUSIKALAN v2.30  —  YouTube Downloader (ventana)
+  MUSIKALAN v2.31  —  YouTube Downloader (ventana)
                   AAC · MP3 · FLAC · WAV · WMA
                   AVI para sheiju 1.8" 128x160
 ══════════════════════════════════════════════════════════════════
@@ -14,6 +14,29 @@ de canciones en YouTube Music,
 desplegables de
 formato y calidad, soporte de playlists, estimación de tamaño, barra
 de progreso y registro de actividad.
+
+Novedades v2.31: botones que ya no se quedan negros al pasar el
+ratón y COMPLETADOR DE METADATOS en Opciones.
+  · Arreglado lo de los botones «ennegrecidos»: al pasar el ratón por
+    los botones de la ventana de Opciones, quedaban teñidos del tema
+    PARA SIEMPRE y con la letra en el color del sistema (negro sobre
+    casi negro: el texto desaparecía). Ahora los botones nacen ya con
+    su paleta completa, el resaltado al pasar el ratón lo hace el
+    propio Tk (activebackground) y al salir RESTAURA el color normal
+    SIEMPRE, sin enlaces a mano que se queden a medias.
+  · Opciones estrena el grupo «Metadatos de las canciones»: pone
+    artista, titulo, album y la URL de la canción (en el comentario)
+    a los archivos de la carpeta de descargas que NO llevan
+    etiquetas; los que ya las tienen NO se tocan. Cada archivo se
+    busca en YouTube Music con la MISMA búsqueda del buscador (la de
+    la v2.27/30) y se etiqueta con el MISMO motor de las descargas
+    (faststart del moov en los M4A y el ID3 del sheiju incluidos).
+  · Ese grupo trae SUS botones «Abrir carpeta» y «Cambiar carpeta...»
+    de la carpeta en la que se descarga la música (los del grupo
+    «Descargas» siguen donde estaban).
+  · El resumen queda en el registro; si YouTube Music no responde
+    varias veces seguidas, la operación se detiene con un aviso claro
+    y lo etiquetado hasta ese momento queda bien.
 
 Novedades v2.30: la búsqueda vuelve a ser EXACTAMENTE la de la v2.27
 (YouTube Music de verdad) y se RETIRAN los contornos rojos de Alans

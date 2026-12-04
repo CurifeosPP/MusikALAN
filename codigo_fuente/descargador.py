@@ -99,7 +99,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlencode, urlparse, urlunparse
 from urllib.request import Request, urlopen
 
-APP_V = '2.30'
+APP_V = '2.31'
 APP_DIR = Path(__file__).resolve().parent
 RUTA_AJUSTES = APP_DIR / 'ajustes.json'
 LOG_ERRORES = APP_DIR / 'descargador_errores.log'
@@ -417,6 +417,8 @@ GRUPOS_ACCION = {
     'estimacion': ('btn_estimar',),
     'comprobacion': ('btn_comprobar',),
     'actualizacion': (),
+    # v2.31: el completador de metadatos solo desactiva SU boton
+    'metadatos': ('btn_op_meta',),
 }
 
 
@@ -1771,6 +1773,138 @@ def aplicar_tags(info, archivo, log=None, caratula=None):
                 'aviso')
 
 
+# ------------------------------------------------ metadatos viejos (v2.31)
+# Extensiones que el completador de metadatos revisa en la carpeta de
+# descargas (las que produce el programa mas las comunes de otros
+# programas; AVI se queda fuera porque es video, no cancion).
+EXTS_ETIQUETABLES = ('.m4a', '.mp3', '.flac', '.wav', '.wma',
+                     '.opus', '.ogg')
+
+
+def _tags_de_archivo(archivo):
+    """Lee las etiquetas YA escritas en un archivo de audio (mutagen,
+    el mismo motor que usar las descargas). Devuelve un dict con
+    '' en cada campo que no traiga: titulo, artista, album, url.
+    Sirve para saber QUE le falta a cada cancion antes de etiquetarla,
+    para no pisar lo que ya esta bien."""
+    p = Path(archivo)
+    ext = p.suffix.lower()
+    out = {'titulo': '', 'artista': '', 'album': '', 'url': ''}
+
+    def _uno(v):
+        try:
+            return str((v or [''])[0] or '').strip()
+        except Exception:
+            return ''
+
+    def _es_url(s):
+        return bool(s) and s.lower().startswith('http')
+
+    try:
+        if ext == '.m4a':
+            from mutagen.mp4 import MP4
+            t = MP4(str(p)).tags or {}
+            out['titulo'] = _uno(t.get('\xa9nam'))
+            out['artista'] = _uno(t.get('\xa9ART'))
+            out['album'] = _uno(t.get('\xa9alb'))
+            u = _uno(t.get('\xa9cmt'))
+            if _es_url(u):
+                out['url'] = u
+        elif ext in ('.mp3', '.wav'):
+            if ext == '.mp3':
+                from mutagen.id3 import ID3
+                try:
+                    t = ID3(str(p))
+                except Exception:
+                    t = None
+            else:
+                from mutagen.wave import WAVE
+                t = WAVE(str(p)).tags
+            if t is not None:
+                for clave, marco in (('titulo', 'TIT2'),
+                                     ('artista', 'TPE1'),
+                                     ('album', 'TALB')):
+                    fr = t.getall(marco)
+                    if fr:
+                        out[clave] = _uno(fr[0].text)
+                cs = t.getall('COMM')
+                if cs:
+                    u = _uno(cs[0].text)
+                    if _es_url(u):
+                        out['url'] = u
+        elif ext == '.flac':
+            from mutagen.flac import FLAC
+            t = FLAC(str(p)).tags or {}
+            out['titulo'] = _uno(t.get('title'))
+            out['artista'] = _uno(t.get('artist'))
+            out['album'] = _uno(t.get('album'))
+            u = _uno(t.get('comment'))
+            if _es_url(u):
+                out['url'] = u
+        elif ext == '.wma':
+            from mutagen.asf import ASF
+            t = ASF(str(p))
+            out['titulo'] = _uno(t.get('Title'))
+            out['artista'] = _uno(t.get('Author'))
+            out['album'] = _uno(t.get('WM/AlbumTitle'))
+            u = _uno(t.get('Description'))
+            if _es_url(u):
+                out['url'] = u
+        elif ext in ('.opus', '.ogg'):
+            from mutagen.oggopus import OggOpus
+            from mutagen.oggvorbis import OggVorbis
+            try:
+                t = OggOpus(str(p)).tags
+            except Exception:
+                t = OggVorbis(str(p)).tags
+            t = t or {}
+            out['titulo'] = _uno(t.get('title'))
+            out['artista'] = _uno(t.get('artist'))
+            out['album'] = _uno(t.get('album'))
+            u = _uno(t.get('comment'))
+            if _es_url(u):
+                out['url'] = u
+    except Exception:
+        pass
+    return out
+
+
+def _buscar_una_en_ytm(q):
+    """La MISMA busqueda de la v2.30 (la EXACTA de la v2.27: via web de
+    YouTube Music con el filtro oficial de CANCIONES, respaldo ytsearch
+    si Music no responde) pero para UNA consulta y devolviendo solo el
+    PRIMER resultado, para el completador de metadatos. Devuelve el
+    dict url/id/titulo/canal/dur del primer resultado o None."""
+    if YT_DLP is None:
+        return None
+    o = {'quiet': True, 'no_warnings': True, 'extract_flat': True,
+         'socket_timeout': 30, 'logger': REGISTRO, 'skip_download': True}
+    _anti_bot(o)
+    items = []
+    try:
+        url_m = ('https://music.youtube.com/search?q='
+                 + quote_plus(q) + '&sp=' + SP_CANCIONES_YTM)
+        with YT_DLP.YoutubeDL(o) as ydl:
+            info = ydl.extract_info(url_m, download=False)
+        items = _items_de_busqueda(info)
+    except Exception:
+        items = []
+    if not items:
+        try:
+            with YT_DLP.YoutubeDL(o) as ydl:
+                info = ydl.extract_info('ytsearch12:' + q, download=False)
+            items = _items_de_busqueda(info)
+        except Exception:
+            items = []
+    if items:
+        # el canal de la busqueda plana de Music viene vacio: se
+        # completa con el oembed publico (el mismo del buscador)
+        if not items[0]['canal']:
+            _completar_canales(items[:1])
+        return items[0]
+    return None
+
+
 # ---------------------------------------------------------------- descargas
 def descargar_audio(url, nombre_fmt, calidad, destino, embeber, cola):
     """AAC (.m4a) / MP3 / FLAC / WAV vía postprocesadores de yt-dlp.
@@ -2529,15 +2663,28 @@ if TK_OK:
                    alto=1):
             if fuente is None:
                 fuente = self._fu('btn')
+            t = TEMAS[self._tema_actual]
+            # v2.31: los botones nacen YA con su paleta completa del tema.
+            # Antes se creaban con los colores del sistema (gris claro) y
+            # dependian de que _aplicar_tema pasara despues: en la ventana
+            # de Opciones no pasaba, y los enlaces Enter/Leave a mano los
+            # dejaban teñidos del color del tema para siempre (y con la
+            # letra en el color del sistema: negro sobre casi negro, el
+            # boton «se quedaba negro» al pasar el ratón).
             b = tk.Button(padre, text=texto, command=cmd, font=fuente,
                           relief='flat', bd=0, cursor='hand2', height=alto,
-                          activeforeground='#ffffff', takefocus=0)
+                          bg=t['boton'], fg=t['boton_txt'],
+                          activebackground=t['boton_act'],
+                          activeforeground=t['boton_txt'],
+                          disabledforeground=t['texto2'], takefocus=0)
             if width:
                 b.configure(width=width)
-            b.bind('<Enter>', lambda e, w=b: w.configure(
-                bg=TEMAS[self._tema_actual]['boton_act']))
-            b.bind('<Leave>', lambda e, w=b: w.configure(
-                bg=TEMAS[self._tema_actual]['boton']))
+            # v2.31: SIN enlaces <Enter>/<Leave> a mano. El propio
+            # tk.Button muestra activebackground al pasar el ratón y
+            # RESTAURA el color normal al salir (lo hace Tk, no se olvida
+            # ni se queda a medias). Los enlaces a mano de antes eran la
+            # causa de que los botones «se quedaran negros» tras pasar
+            # el ratón por encima.
             self._btns.append(b)
             return b
 
@@ -2968,7 +3115,8 @@ if TK_OK:
             for b in self._btns:
                 b.configure(bg=t['boton'], fg=t['boton_txt'],
                             activebackground=t['boton_act'],
-                            activeforeground=t['boton_txt'])
+                            activeforeground=t['boton_txt'],
+                            disabledforeground=t['texto2'])
             # v2.26/27: cinta roja superior solo en Alans Touch (fila 0
             # del grid, todo el ancho; grid_remove y grid() recuerdan la
             # posición al cambiar de tema)
@@ -3241,6 +3389,48 @@ if TK_OK:
                    pady=(2, 8))
             self._op_wg['labels_2'].append(l)
 
+            # --- grupo: Metadatos (v2.31) -------------------------------
+            # Completa artista/titulo/album/URL de las canciones de la
+            # carpeta de descargas que no llevan etiquetas; junto a el,
+            # los botones de abrir/cambiar ESA carpeta.
+            gm = tk.LabelFrame(marco, text='Metadatos de las canciones',
+                               font=self._fu('ui'), relief='solid', bd=1)
+            gm.pack(fill='x', pady=5)
+            self._op_wg['gm'] = gm
+            lm = tk.Label(gm, anchor='w', justify='left', wraplength=520,
+                          font=self._fu('ui'),
+                          text='Pone artista, titulo, album y la URL de la '
+                               'cancion (en el comentario) a los archivos de '
+                               'la carpeta de descargas que NO llevan '
+                               'etiquetas. Los que ya las tienen no se '
+                               'tocan. Cada archivo se busca en YouTube '
+                               'Music (la misma busqueda del buscador), '
+                               'asi que tarda unos segundos por cancion.')
+            lm.grid(row=0, column=0, columnspan=3, sticky='w', padx=8,
+                    pady=(8, 2))
+            self._op_wg['labels_2'].append(lm)
+            self._op_lbl_meta = tk.Label(gm, anchor='w', justify='left',
+                                         wraplength=520, font=self._fu('ui'))
+            self._op_lbl_meta.grid(row=1, column=0, columnspan=3,
+                                   sticky='ew', padx=8, pady=(2, 2))
+            self._op_wg['labels_t'].append(self._op_lbl_meta)
+            fme = tk.Frame(gm, bg=t['fondo'])
+            fme.grid(row=2, column=0, columnspan=3, sticky='w', padx=8,
+                     pady=(2, 4))
+            self._op_wg['fme'] = fme
+            self.btn_op_meta = self._boton(
+                fme, 'Completar metadatos de la carpeta...',
+                self._op_completar_metadatos)
+            self.btn_op_meta.grid(row=0, column=0, sticky='w', ipady=3)
+            self._boton(fme, 'Abrir carpeta',
+                        self._op_abrir_carpeta).grid(row=0, column=1,
+                                                     sticky='w', ipady=3,
+                                                     padx=(8, 0))
+            self._boton(fme, 'Cambiar carpeta...',
+                        self._op_cambiar_carpeta).grid(row=0, column=2,
+                                                       sticky='w', ipady=3,
+                                                       padx=(8, 0))
+
             # --- grupo: Programa ---------------------------------------
             gp = tk.LabelFrame(marco, text='Programa', font=self._fu('ui'),
                                relief='solid', bd=1)
@@ -3284,8 +3474,10 @@ if TK_OK:
                              activeforeground='#ffffff', takefocus=0)
             bdes.grid(row=0, column=0, sticky='w', padx=8, pady=(8, 2),
                       ipady=3, ipadx=8)
-            bdes.bind('<Enter>', lambda e, b=bdes: b.configure(bg='#c04343'))
-            bdes.bind('<Leave>', lambda e, b=bdes: b.configure(bg='#a03030'))
+            # v2.31: sin enlaces <Enter>/<Leave> a mano; el
+            # activebackground de arriba ya ilumina al pasar el ratón y
+            # Tk restaura el rojo normal al salir (antes el <Leave> a
+            # mano era el que dejaba el boton teñido).
             if os.name == 'nt':
                 txt_b = ('Borra el programa y sus datos (incluidos su '
                          'Python y su FFmpeg portátiles) y el instalador '
@@ -3318,6 +3510,9 @@ if TK_OK:
             inst = self._ruta_instalador()
             self._op_lbl_inst.configure(
                 text='Instalador: ' + (inst if inst else 'no encontrado'))
+            self._op_lbl_meta.configure(
+                text='Carpeta a revisar: '
+                     + str(AJUSTES.get('destino', '')))
 
         def _op_abrir_carpeta(self):
             self._abrir_destino()
@@ -3337,13 +3532,167 @@ if TK_OK:
                       + str(por_defecto), 'gris')
             self._op_refrescar()
 
+        def _op_completar_metadatos(self):
+            """v2.31: etiqueta las canciones de la carpeta de descargas
+            que no llevan metadatos (artista/titulo/album/URL)."""
+            if self._ocupado:
+                self._log('Ya hay una tarea en curso; espera a que '
+                          'termine.', 'aviso')
+                return
+            carpeta = str(AJUSTES.get('destino') or '').strip()
+            if not carpeta or not Path(carpeta).is_dir():
+                self._log('La carpeta de descargas no existe: '
+                          + (carpeta or '(vacía)'), 'error')
+                return
+            try:
+                import mutagen  # noqa: F401 (el motor de las etiquetas)
+            except Exception:
+                self._log('mutagen no está instalado; ejecuta el '
+                          'instalador (Actualizar / reparar programa) '
+                          'y prueba de nuevo.', 'error')
+                return
+            if YT_DLP is None:
+                self._log('yt-dlp no está instalado; ejecuta el '
+                          'instalador (Actualizar / reparar programa) '
+                          'y prueba de nuevo.', 'error')
+                return
+            if not messagebox.askyesno(
+                    'Completar metadatos',
+                    'Se van a revisar los archivos de música de:\n'
+                    + carpeta
+                    + '\n\nSolo se etiquetan los que NO llevan artista o '
+                      'titulo; los que ya las tienen no se tocan.\n'
+                      '¿Continuar?'):
+                return
+            self._iniciar(self._hilo_metadatos, {'carpeta': carpeta},
+                          'Completando metadatos...', 'metadatos')
+
+        def _hilo_metadatos(self, cfg):
+            """v2.31: recorre la carpeta de descargas, y a cada archivo de
+            audio que no lleve artista o titulo le pone sus metadatos:
+            artista, titulo, album y la URL de la cancion (en el
+            comentario, como en las descargas). REUTILIZA aplicar_tags
+            (el mismo escritor de etiquetas de las descargas, con el
+            faststart de los M4A y el ID3 de las cajas free) y la MISMA
+            busqueda de YouTube Music del buscador (la EXACTA de la
+            v2.27/30). SIEMPRE termina poniendo ('fin','metadatos',...)
+            en la cola."""
+            cola = self.cola
+
+            def log(m, t='info'):
+                cola.put(('log', m, t))
+
+            carpeta = Path(cfg['carpeta'])
+            try:
+                archivos = sorted(
+                    a for a in carpeta.iterdir()
+                    if a.is_file()
+                    and a.suffix.lower() in EXTS_ETIQUETABLES
+                    and not a.name.endswith('.part'))
+                pendientes = []
+                for a in archivos:
+                    tg = _tags_de_archivo(a)
+                    # falta CUALQUIERA de los cuatro (titulo, artista,
+                    # album o URL) -> es de las «que no tienen»: se
+                    # completa lo que falte SIN pisar lo que ya esta
+                    if not (tg['titulo'] and tg['artista']
+                            and tg['album'] and tg['url']):
+                        pendientes.append((a, tg))
+                log('Carpeta revisada: %d archivo(s) de música, %d '
+                    'sin etiquetas completas.'
+                    % (len(archivos), len(pendientes)), 'titulo')
+                if not pendientes:
+                    log('Todas las canciones ya llevan sus metadatos '
+                        '(titulo, artista, album y URL). Nada que hacer.',
+                        'ok')
+                    # IMPORTANTE: terminar SIEMPRE con el evento de fin,
+                    # si no, _ocupado se quedaria en True y ninguna tarea
+                    # volveria a arrancar (la garantia de la v2.28)
+                    cola.put(('fin', 'metadatos', True, ''))
+                    return
+                log('Buscando cada una en YouTube Music (puede tardar '
+                    'unos segundos por archivo)...', 'gris')
+                hechas = sin_datos = sin_res = 0
+                sin_seguidas = 0
+                for i, (a, tg) in enumerate(pendientes, 1):
+                    log('[%d/%d] %s' % (i, len(pendientes), a.name), 'gris')
+                    stem = a.stem
+                    if ' - ' in stem:
+                        art_nom, tit_nom = (x.strip()
+                                            for x in stem.split(' - ', 1))
+                    else:
+                        art_nom, tit_nom = '', stem.strip()
+                    item = None
+                    if not (tg['artista'] and tg['url']):
+                        # la consulta usa lo MEJOR que hay: etiquetas
+                        # ya escritas > nombre del archivo
+                        q = ((tg['artista'] or art_nom) + ' '
+                             + (tg['titulo'] or tit_nom)).strip() or stem
+                        item = _buscar_una_en_ytm(q)
+                        if item is None:
+                            sin_seguidas += 1
+                            log('  sin resultados en YouTube Music para '
+                                '«' + q[:60] + '»', 'aviso')
+                            if sin_seguidas >= 3:
+                                raise RuntimeError(
+                                    'YouTube Music no responde (varios '
+                                    'intentos seguidos): se detiene para '
+                                    'no insistir. Espera unos minutos y '
+                                    'vuelve a intentarlo; lo etiquetado '
+                                    'hasta aqui queda bien.')
+                            sin_res += 1
+                            continue
+                        sin_seguidas = 0
+                        time.sleep(0.4)   # suave con YouTube
+                    artista = tg['artista'] or art_nom
+                    titulo = tg['titulo'] or tit_nom
+                    url = tg['url']
+                    dur = None
+                    if item:
+                        if not artista:
+                            artista = str(item.get('canal') or '')
+                        if not titulo:
+                            titulo = str(item.get('titulo') or '')
+                        if not url:
+                            url = str(item.get('url') or '')
+                        dur = item.get('dur')
+                    album = tg['album'] or artista or 'YouTube'
+                    if not artista and not titulo:
+                        log('  sin datos suficientes (ni en el nombre ni '
+                            'en YouTube Music); se deja como está.',
+                            'aviso')
+                        sin_datos += 1
+                        continue
+                    info = {'title': titulo, 'artist': artista,
+                            'album': album, 'webpage_url': url}
+                    if dur:
+                        info['duration'] = dur
+                    aplicar_tags(info, a, log, caratula=None)
+                    hechas += 1
+                resumen = 'Listo: %d archivo(s) etiquetados' % hechas
+                if sin_res:
+                    resumen += ', %d sin resultados en YouTube Music' % sin_res
+                if sin_datos:
+                    resumen += ', %d sin datos suficientes' % sin_datos
+                resumen += '.'
+                log(resumen, 'ok')
+            except Exception as e:
+                log('Metadatos interrumpidos: '
+                    + self._msg_error(e), 'error')
+                cola.put(('fin', 'metadatos', False,
+                          'No se pudieron completar todos los '
+                          'metadatos. Revisa el registro.'))
+                return
+            cola.put(('fin', 'metadatos', True, ''))
+
         def _aplicar_tema_opciones(self):
             w = getattr(self, '_win_op', None)
             if w is None or not w.winfo_exists():
                 return
             t = TEMAS[self._tema_actual]
             wg = getattr(self, '_op_wg', {})
-            for k in ('marco', 'gd', 'gp', 'gz', 'fop', 'fpr'):
+            for k in ('marco', 'gd', 'gp', 'gz', 'fop', 'fpr', 'gm',
+                      'fme'):
                 try:
                     wg[k].configure(bg=t['fondo'])
                 except Exception:
@@ -3589,6 +3938,8 @@ if TK_OK:
                 self._reset_url()
             elif tipo == 'busqueda' and ok:
                 self.lbl_estado.configure(text='Listo.')
+            elif tipo == 'metadatos' and ok:
+                self.lbl_estado.configure(text='Metadatos listos.')
             elif not ok:
                 self.lbl_estado.configure(text='Terminado con errores.')
                 if tipo == 'descarga':
